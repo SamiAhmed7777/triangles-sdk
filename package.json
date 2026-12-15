@@ -1,0 +1,19 @@
+{
+  "name": "triangles-merchant",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Offline TRI merchant quotes and payment instructions",
+  "type": "module",
+  "exports": "./payments.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SamiAhmed7777/triangles-sdk.git"
+  }
+}
