@@ -1,0 +1,12 @@
+{
+  "manifest_version": 1,
+  "type": "payment-gateway",
+  "id": "triangles",
+  "name": "Cryptographic Triangles (manual)",
+  "version": "0.1.0-beta.1",
+  "description": "Displays fixed TRI quotes for matching unpaid USD invoices. Requires manually allocated receiving addresses and independent verification by an administrator.",
+  "author": {"name": "Cryptographic Triangles contributors"},
+  "license": "MIT",
+  "homepage_url": "https://github.com/SamiAhmed7777/triangles-sdk/tree/main/php/fossbilling",
+  "requires": {"fossbilling": ">0.8.9", "php": ">=8.3"}
+}
