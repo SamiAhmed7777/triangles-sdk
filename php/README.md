@@ -45,3 +45,5 @@ TRI_TEST_WP=/path/to/wordpress TRI_TEST_CHROMIUM=/path/to/chromium node tests/ch
 The browser must receive a single wallet link for 13.500000 TRI. Eight PHP workers then wait for a common start signal and contend for the five unused addresses. The test checks every order through WooCommerce. Six orders including the browser order must have unique invoices and remain on hold. Three must be pending without an invoice. None may be paid.
 
 Tested with PHP 8.4, WordPress 7.2, WooCommerce 11.3.2, Chromium 158 and MariaDB 11.8.9. Discard the site and database after the run.
+
+For FOSSBilling, use the [manual-payment template generator](fossbilling/README.md). It is separate from the WooCommerce plugin and does not automatically verify payments.
