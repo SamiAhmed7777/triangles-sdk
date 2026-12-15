@@ -1,6 +1,16 @@
 # FOSSBilling manual TRI payment instructions
 
-This integration generates a Twig template for FOSSBilling's existing
+## Staging gateway ZIP
+
+The experimental adapter targets FOSSBilling development commit a58ba155. Version 0.8.9 lacks the required manual approval interface and is explicitly unsupported. The manifest excludes it. Future releases need compatibility testing before directory submission. Use only disposable test installations. No full installation or approval workflow has been tested.
+
+Run `sh php/fossbilling/build.sh "$PWD/triangles-staging.zip"` from the SDK root with zip installed and a new output path. The archive root contains the manifest and Triangles.php. The extension belongs under library/Payment/Adapter/Triangles. Configure one-time USD payments only. Supply the JSON array described below in the quotes field. Keep an independent permanent address ledger. The adapter inherits the host's manual approval workflow and rejects incompatible hosts. Never issue payment instructions from test addresses.
+
+Run `sh php/tests/fossbilling-adapter.sh` with absolute FOSSBILLING_ROOT and TRI_TWIG_AUTOLOAD paths. Set FOSSBILLING_OLD_ROOT to the 0.8.9 source to test refusal. The test uses actual Custom.php and ServicePayGateway with synthetic data and stand-ins for application services.
+
+## Standalone template generator
+
+The generator creates a Twig template for FOSSBilling's existing
 **Custom** payment gateway. It is not a new payment processor or a gateway
 that automatically detects or approves payments.
 

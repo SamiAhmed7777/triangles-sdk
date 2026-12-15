@@ -41,12 +41,26 @@ jobs:
       - run: php php/tests/test.php
       - run: node php/tests/blocks.cjs
       - run: php php/tests/fossbilling.php
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: FOSSBilling/FOSSBilling
+          ref: a58ba155966c96fbcf0110348e143fdccb89c260
+          path: fossbilling-source
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: FOSSBilling/FOSSBilling
+          ref: e594f8a5f91ea4cc905708f8dc1e42ccb752ed21
+          path: fossbilling-legacy
+          persist-credentials: false
       - name: Verify FOSSBilling instructions in sandboxed Twig
         run: |
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           composer --no-interaction --working-dir="$tmp" require --no-plugins --no-scripts --prefer-dist twig/twig:3.31.1
-          TRI_TWIG_AUTOLOAD="$tmp/vendor/autoload.php" php php/tests/fossbilling-twig.php
+          export TRI_TWIG_AUTOLOAD="$tmp/vendor/autoload.php"
+          php php/tests/fossbilling-twig.php
+          FOSSBILLING_ROOT="$PWD/fossbilling-source" FOSSBILLING_OLD_ROOT="$PWD/fossbilling-legacy" sh php/tests/fossbilling-adapter.sh
 
   paymenter-contract:
     runs-on: ubuntu-latest
