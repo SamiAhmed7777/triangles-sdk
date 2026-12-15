@@ -7,6 +7,7 @@ offline receiving-address examples in three languages.
 | --- | --- | --- |
 | JavaScript merchant module | [payments.js](payments.js) | `npm test` |
 | PHP merchant SDK and WooCommerce gateway | [php/](php/) | `php php/tests/test.php` and `node php/tests/blocks.cjs` |
+| FOSSBilling manual-payment template generator | [php/fossbilling/](php/fossbilling/) | `php php/tests/fossbilling.php` and sandboxed Twig test |
 | Python HDWallet adapter | [python/](python/) | `cd python && python -m unittest -v` after installing its requirements |
 
 The PHP SDK and gateway were moved together to preserve the plugin's local

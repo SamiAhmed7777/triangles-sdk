@@ -40,6 +40,13 @@ jobs:
       - run: find php -name "*.php" -print0 | xargs -0 -n1 php -l
       - run: php php/tests/test.php
       - run: node php/tests/blocks.cjs
+      - run: php php/tests/fossbilling.php
+      - name: Verify FOSSBilling instructions in sandboxed Twig
+        run: |
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          composer --no-interaction --working-dir="$tmp" require --no-plugins --no-scripts --prefer-dist twig/twig:3.31.1
+          TRI_TWIG_AUTOLOAD="$tmp/vendor/autoload.php" php php/tests/fossbilling-twig.php
 
   python-tests:
     runs-on: ubuntu-latest
