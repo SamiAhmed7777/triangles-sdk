@@ -17,7 +17,7 @@ require_once __DIR__ . '/Payments.php';
     author: 'Cryptographic Triangles',
     url: 'https://github.com/SamiAhmed7777/triangles-sdk',
 )]
-final class Triangles extends Gateway
+class Triangles extends Gateway
 {
     public function canUseGateway($total, $currency, $type, $items = []): bool
     {

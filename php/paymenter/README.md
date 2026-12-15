@@ -15,3 +15,16 @@ Use internal numeric invoice and customer IDs, the two-decimal outstanding USD a
 The gateway has no callbacks, automatic credit, refunds or recurring billing. Verify settlement independently, including chain confirmations and any prior credits. Never use TRI7 getreceivedbyaddress minconf for settlement. No keys or wallet RPC settings belong in this file.
 
 Run `PAYMENTER_ROOT=/absolute/path/to/Paymenter sh php/tests/paymenter.sh` from the SDK root with the pinned source above. This exercises Paymenter's real loader and gateway base classes with synthetic invoice and view substitutes. A full Laravel/Livewire checkout and storage permissions still need verification in a disposable installation.
+
+## Staging ZIP
+
+From the SDK root, use a fresh directory to avoid including stale files.
+
+```sh
+stage="$(mktemp -d)"
+sh php/paymenter/build.sh "$stage/Triangles" &&
+  (cd "$stage" && zip -X gateway.zip Triangles/*.php)
+echo "$stage/gateway.zip"
+```
+
+The contract test requires zip and unzip. It extracts this layout and runs the pinned Paymenter uploader's directory and class detection methods. The test stops before installation or any database writes.
