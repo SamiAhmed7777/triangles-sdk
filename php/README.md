@@ -13,6 +13,8 @@ $link = Payments::uri($receivingAddress, $amount);
 
 Use decimal strings and 64-bit PHP 8.1+. Payments::validAddress checks mainnet version 65, length and Base58Check. It cannot verify ownership. The gateway reserves addresses in a table with unique keys for order ID and address. Direct SDK users must implement their own durable reservations. No payment is inferred from a balance or a customer-supplied transaction ID. TRI7's getreceivedbyaddress currently treats minconf as informational.
 
+See the [Paymenter staging gateway](paymenter/) for pending USD invoice instructions.
+
 ## Build and verification
 
 Run from this directory.

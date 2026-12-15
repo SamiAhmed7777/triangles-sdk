@@ -48,6 +48,24 @@ jobs:
           composer --no-interaction --working-dir="$tmp" require --no-plugins --no-scripts --prefer-dist twig/twig:3.31.1
           TRI_TWIG_AUTOLOAD="$tmp/vendor/autoload.php" php php/tests/fossbilling-twig.php
 
+  paymenter-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Paymenter/Paymenter
+          ref: e36ffddff4a713a9a3a9b7cfddf0eb924a275791
+          path: paymenter-source
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: PAYMENTER_ROOT="$PWD/paymenter-source" sh php/tests/paymenter.sh
+
   python-tests:
     runs-on: ubuntu-latest
     steps:
