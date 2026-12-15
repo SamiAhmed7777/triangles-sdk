@@ -1,11 +1,24 @@
 # Cryptographic Triangles SDK
 
+This is the independent developer SDK for TRI, with merchant helpers and
+offline receiving-address examples in three languages.
+
+| Integration | Location | Tests |
+| --- | --- | --- |
+| JavaScript merchant module | [payments.js](payments.js) | `npm test` |
+| PHP merchant SDK and WooCommerce gateway | [php/](php/) | `php php/tests/test.php` and `node php/tests/blocks.cjs` |
+| Python HDWallet adapter | [python/](python/) | `cd python && python -m unittest -v` after installing its requirements |
+
+The PHP SDK and gateway were moved together to preserve the plugin's local
+dependency and ZIP layout. The Python adapter continues to use the TRI7
+wallet's current and legacy public derivation fixtures.
+
 ## JavaScript merchant helpers
 
 Dependency-free ES module for creating manual TRI payment instructions in a
 Node.js 20+ checkout or a modern browser with Web Crypto (HTTPS or localhost).
 It follows the amount limits, address policy, and URI format of
-[the WooCommerce merchant PHP SDK](https://github.com/SamiAhmed7777/tri7/blob/master/contrib/woocommerce/triangles-pay/Payments.php). The [Python HDWallet adapter](https://github.com/SamiAhmed7777/tri7/tree/master/contrib/python-hdwallet) and [WooCommerce gateway](https://github.com/SamiAhmed7777/tri7/tree/master/contrib/woocommerce) remain available in TRI7.
+[the WooCommerce merchant PHP SDK](php/triangles-pay/Payments.php).
 
 ## Usage
 
