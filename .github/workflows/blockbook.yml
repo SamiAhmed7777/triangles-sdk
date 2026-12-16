@@ -46,3 +46,72 @@ jobs:
           cd blockbook-source
           go build -mod=readonly ./bchain/...
           go test -mod=readonly -count=1 -v -tags unittest ./bchain/coins/triangles
+
+  classic-daemon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: SamiAhmed7777/blockbook
+          ref: b22fd21a6bf3a22cad651ccd62838687972c180a
+          path: blockbook-source
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: SamiAhmed7777/triangles_v5
+          ref: 034812a740b07d73dece211f373d92510f166a4a
+          path: classic
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: blockbook-source/go.mod
+          cache-dependency-path: blockbook-source/go.sum
+      - name: Compile the isolated RPC test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libzmq3-dev
+          cp explorer/blockbook/classic_test.go blockbook-source/bchain/coins/triangles/
+          cd blockbook-source
+          go test -mod=readonly -c -tags unittest,classic -o "$RUNNER_TEMP/tri-test" ./bchain/coins/triangles
+      - name: Build the pinned classic daemon locally
+        run: |
+          git -C classic submodule update --init --jobs 2 src/secp256k1 src/tor/tor-src
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake build-essential cmake ninja-build pkg-config libtool \
+            libboost-all-dev libdb++-dev libevent-dev libleveldb-dev liblz4-dev \
+            liblzma-dev librocksdb-dev libsnappy-dev libsqlite3-dev libssl-dev \
+            libzstd-dev zlib1g-dev
+          cd classic
+          LIBEVENT_DIR=/usr OPENSSL_DIR=/usr ZLIB_DIR=/usr bash src/tor/build-libtor.sh
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_QT=OFF -DBUILD_DAEMON=ON -DBUILD_CLI=OFF -DBUILD_TESTS=OFF \
+            -DUSE_UPNP=OFF -DUSE_I2P_EMBEDDED=OFF
+          cmake --build build --target trianglesd --parallel 2
+      - name: Package only the test binaries and their runtime libraries
+        run: |
+          root="$RUNNER_TEMP/tri-image"
+          mkdir -p "$root/usr/lib/x86_64-linux-gnu"
+          install -Dm755 classic/build/bin/trianglesd "$root/usr/local/bin/trianglesd"
+          install -m755 "$RUNNER_TEMP/tri-test" "$root/tri-test"
+          # Use /usr/lib directly to preserve the base image's /lib symlink.
+          ldd "$root/usr/local/bin/trianglesd" "$root/tri-test" \
+            | awk '$2 == "=>" && $3 ~ /^\// {print $3} $1 ~ /^\/lib64\// {print $1}' | sort -u \
+            | while read -r lib; do
+                cp -L "$lib" "$root/usr/lib/x86_64-linux-gnu/"
+              done
+          docker build -t tri-rpc-ci -f - "$root" <<'EOF'
+          FROM ubuntu:24.04
+          COPY . /
+          RUN ldconfig
+          USER 10001:10001
+          WORKDIR /tmp
+          EOF
+      - name: Compare genesis through the real daemon on loopback only
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,mode=1777 \
+            --entrypoint /tri-test tri-rpc-ci -test.v -test.timeout 2m -test.run '^TestClassicGenesis$'
