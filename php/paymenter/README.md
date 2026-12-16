@@ -31,6 +31,6 @@ The contract test requires zip and unzip. It extracts this layout and runs the p
 
 ## Livewire integration test
 
-The SDK CI workflow stages this gateway in a fresh checkout of the pinned Paymenter source. It uses Laravel's test runner dependencies, an in-memory SQLite database, a synthetic customer and an unpaid invoice. Two checkout attempts must display the same quote without creating a transaction. After a simulated partial credit, the old quote must disappear. This exercises the server-rendered Livewire component. Browser interaction and deployment still require separate verification.
+The SDK CI workflow stages this gateway in a fresh checkout of the pinned Paymenter source. It uses Laravel's test runner dependencies, an in-memory SQLite database and a separate disposable MariaDB service, a synthetic customer and an unpaid invoice. Quotes for a different customer and cancelled invoices must stay hidden. Two checkout attempts must display the same quote without creating a transaction. After a simulated partial credit, the old quote must disappear. This exercises the server-rendered Livewire component. Browser interaction and deployment still require separate verification.
 
 Keep this test in disposable CI. It uses RefreshDatabase and must never run with a merchant database or real quote file.
