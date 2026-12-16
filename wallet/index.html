@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101429">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>TRI Pocket</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<main>
+<header><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><path d="M18 3L34 31H2ZM18 16L26 31H10Z" fill="none" stroke="#74f1cd" stroke-width="3" stroke-linejoin="round"/></svg> TRI Pocket <small>PREVIEW</small></header>
+<nav aria-label="Tools"><button aria-pressed="true" id="receive">Request</button><button aria-pressed="false" id="exchange">Exchange</button></nav>
+<p>Offline demo · Use public test data only.</p>
+<form id="request" autocomplete="off">
+<h1>Request TRI</h1>
+<label>Public TRI address<input id="address" maxlength="64" placeholder="T…" spellcheck="false" autocapitalize="off" required></label>
+<label>Amount in TRI<input id="amount" inputmode="decimal" placeholder="0.000000" required></label>
+<button>Preview QR code</button>
+</form>
+<form id="trade" hidden autocomplete="off">
+<h1>Check trade terms</h1>
+<label>Signed offer<textarea id="offer" spellcheck="false" placeholder="SWAP/1 OFFER …" required></textarea></label>
+<label>Signed reply (optional)<textarea id="reply" spellcheck="false" placeholder="SWAP/1 ACCEPT …"></textarea></label>
+<button>Check signatures</button>
+</form>
+<section aria-live="polite" hidden></section>
+<p id="warning">Never enter recovery words or keys. No funds move here.</p>
+</main>
+</body>
+</html>

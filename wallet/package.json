@@ -1,0 +1,15 @@
+{
+  "name": "tri-pocket-preview",
+  "private": true,
+  "type": "module",
+  "scripts": {"test": "node build.mjs && node check.mjs"},
+  "dependencies": {
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright-core": "1.66.0"
+  }
+}
