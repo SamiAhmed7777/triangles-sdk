@@ -45,6 +45,20 @@ jobs:
           node node_modules/jasmine/bin/jasmine.js test/explorerSpec.js
           node ../explorer/eiquidus/check.cjs
 
+  wallet-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - working-directory: wallet
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+
   php-tests:
     runs-on: ubuntu-latest
     steps:
