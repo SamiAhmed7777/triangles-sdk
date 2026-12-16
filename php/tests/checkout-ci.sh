@@ -35,9 +35,12 @@ site rewrite structure '/%postname%/'
 unzip -q "$root/wc.zip" -d "$TRI_TEST_WP/wp-content/plugins"
 cp -R php/triangles-pay "$TRI_TEST_WP/wp-content/plugins/"
 site plugin activate woocommerce
+# Complete WooCommerce's first admin request before activating the dependent plugin.
+site option update woocommerce_coming_soon no
 site eval 'WC_Install::create_pages();'
 site plugin activate triangles-pay
-site option update woocommerce_coming_soon no
+site plugin is-active triangles-pay
+site eval 'if (!class_exists("WooCommerce") || !function_exists("Triangles\\Merchant\\invoice")) { WP_CLI::error("Gateway missing"); }'
 site plugin list --fields=name,version,status --skip-update-check
 php -S 127.0.0.1:8119 -t "$TRI_TEST_WP" >"$root/server.log" 2>&1 &
 server=$!
