@@ -80,6 +80,24 @@ jobs:
           coverage: none
       - run: PAYMENTER_ROOT="$PWD/paymenter-source" sh php/tests/paymenter.sh
 
+      - name: Exercise Paymenter Livewire invoices on disposable SQLite
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ":memory:"
+          MAIL_MAILER: array
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+        run: |
+          sh php/paymenter/build.sh "$PWD/paymenter-source/extensions/Gateways/Triangles"
+          cp php/tests/TrianglesCheckoutTest.php paymenter-source/tests/Feature/Invoices/
+          cd paymenter-source
+          cp .env.example .env
+          composer install --no-interaction --prefer-dist --no-progress --no-plugins --no-scripts
+          php artisan key:generate --force
+          php artisan package:discover
+          vendor/bin/phpunit tests/Feature/Invoices/TrianglesCheckoutTest.php
+
   python-tests:
     runs-on: ubuntu-latest
     steps:
