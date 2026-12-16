@@ -5,6 +5,7 @@ offline receiving-address examples in three languages.
 
 | Integration | Location | Tests |
 | --- | --- | --- |
+| eIquidus staking output adapter | [explorer/eiquidus/](explorer/eiquidus/) | Offline explorer checks in CI |
 | JavaScript merchant module | [payments.js](payments.js) | `npm test` |
 | PHP merchant SDK and WooCommerce gateway | [php/](php/) | `php php/tests/test.php` and `node php/tests/blocks.cjs` |
 | Paymenter manual gateway | [php/paymenter/](php/paymenter/) | See the Paymenter contract test instructions |
