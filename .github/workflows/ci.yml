@@ -64,6 +64,17 @@ jobs:
 
   paymenter-contract:
     runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_DATABASE: paymenter_test
+          MARIADB_USER: tri_test
+          MARIADB_PASSWORD: local_test_only
+          MARIADB_RANDOM_ROOT_PASSWORD: "1"
+        ports:
+          - 3306/tcp
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -97,6 +108,21 @@ jobs:
           php artisan key:generate --force
           php artisan package:discover
           vendor/bin/phpunit tests/Feature/Invoices/TrianglesCheckoutTest.php
+
+      - name: Repeat Paymenter Livewire checkout on disposable MariaDB
+        working-directory: paymenter-source
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+          DB_DATABASE: paymenter_test
+          DB_USERNAME: tri_test
+          DB_PASSWORD: local_test_only
+          MAIL_MAILER: array
+          CACHE_STORE: array
+          SESSION_DRIVER: array
+        run: vendor/bin/phpunit tests/Feature/Invoices/TrianglesCheckoutTest.php
 
   python-tests:
     runs-on: ubuntu-latest
