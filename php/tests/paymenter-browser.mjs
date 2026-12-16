@@ -19,7 +19,12 @@ try {
     await page.waitForURL(url => url.origin === root && url.pathname !== '/login');
     for (const width of [1280, 390]) {
         await page.setViewportSize({width, height: 844});
-        await page.goto(root + '/invoices/TRI-TEST-42');
+        const invoice = new URL(process.env.TRI_INVOICE_PATH, root);
+        assert.equal(invoice.origin, root);
+        assert.ok(invoice.pathname.startsWith('/invoices/'));
+        const response = await page.goto(invoice.href);
+        assert.equal(response.status(), 200);
+        assert.equal(new URL(page.url()).pathname, invoice.pathname);
         await page.locator('button[wire\\:click*="showPayModal"]').click();
         await page.getByText('Triangles', {exact:true}).first().click();
         await page.locator('button[wire\\:click="processPayment"]').click();

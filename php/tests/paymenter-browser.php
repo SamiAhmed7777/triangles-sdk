@@ -31,7 +31,7 @@ if ($argv[1] !== 'prepare' || Invoice::exists() || User::exists()) {
 Setting::where('key', 'app_url')->update(['value' => getenv('APP_URL')]);
 $user = User::factory()->create(['email' => 'tri@example.invalid', 'password' => getenv('TRI_FIXTURE_PASSWORD')]);
 Gateway::create(['type'=>'gateway', 'name'=>'Triangles', 'extension'=>'Triangles', 'enabled'=>true]);
-$invoice = Invoice::factory()->create(['user_id'=>$user->id, 'status'=>'pending', 'number'=>'TRI-TEST-42']);
+$invoice = Invoice::factory()->create(['user_id'=>$user->id, 'status'=>'pending']);
 $invoice->items()->create(['description'=>'Synthetic product', 'quantity'=>1, 'price'=>4.50]);
 $file = storage_path('app/private/triangles-quotes.json');
 if (!is_dir(dirname($file))) {
@@ -43,3 +43,4 @@ fwrite($stream, json_encode([[
     'rate'=>'3', 'address'=>'TWrw4PfBWQkanfBfEVrAhLkhjyJaMQLNE6',
 ]], JSON_THROW_ON_ERROR));
 fclose($stream);
+echo route('invoices.show', $invoice->fresh(), false);
