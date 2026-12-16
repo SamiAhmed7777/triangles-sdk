@@ -1,0 +1,48 @@
+name: TRI Blockbook compatibility
+on:
+  pull_request:
+    paths:
+      - 'payments.js'
+      - 'explorer/blockbook/**'
+      - '.github/workflows/blockbook.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'payments.js'
+      - 'explorer/blockbook/**'
+      - '.github/workflows/blockbook.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  parser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: SamiAhmed7777/blockbook
+          ref: b22fd21a6bf3a22cad651ccd62838687972c180a
+          path: blockbook-source
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: blockbook-source/go.mod
+          cache-dependency-path: blockbook-source/go.sum
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Build chain factories and check merchant output parsing
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libzmq3-dev
+          export TRI_SDK_CASES="$RUNNER_TEMP/tri-cases.json"
+          node explorer/blockbook/fixtures.mjs > "$TRI_SDK_CASES"
+          cp explorer/blockbook/sdk_test.go blockbook-source/bchain/coins/triangles/
+          cd blockbook-source
+          go build -mod=readonly ./bchain/...
+          go test -mod=readonly -count=1 -v -tags unittest ./bchain/coins/triangles
