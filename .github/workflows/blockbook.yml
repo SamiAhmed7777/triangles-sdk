@@ -80,16 +80,38 @@ jobs:
       - name: Build the pinned classic daemon locally
         run: |
           git -C classic submodule update --init --jobs 2 src/secp256k1 src/tor/tor-src
-          docker build -t tri-classic-ci classic
-          docker build -t tri-rpc-ci - <<'EOF'
-          FROM tri-classic-ci
-          USER root
-          RUN apt-get update && apt-get install -y --no-install-recommends libzmq5
-          USER triangles
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake build-essential cmake ninja-build pkg-config libtool \
+            libboost-all-dev libdb++-dev libevent-dev libleveldb-dev liblz4-dev \
+            liblzma-dev librocksdb-dev libsnappy-dev libsqlite3-dev libssl-dev \
+            libzstd-dev zlib1g-dev
+          cd classic
+          LIBEVENT_DIR=/usr OPENSSL_DIR=/usr ZLIB_DIR=/usr bash src/tor/build-libtor.sh
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_QT=OFF -DBUILD_DAEMON=ON -DBUILD_CLI=OFF -DBUILD_TESTS=OFF \
+            -DUSE_UPNP=OFF -DUSE_I2P_EMBEDDED=OFF
+          cmake --build build --target trianglesd --parallel 2
+      - name: Package only the test binaries and their runtime libraries
+        run: |
+          root="$RUNNER_TEMP/tri-image"
+          mkdir -p "$root/usr/lib/x86_64-linux-gnu"
+          install -Dm755 classic/build/bin/trianglesd "$root/usr/local/bin/trianglesd"
+          install -m755 "$RUNNER_TEMP/tri-test" "$root/tri-test"
+          # Use /usr/lib directly to preserve the base image's /lib symlink.
+          ldd "$root/usr/local/bin/trianglesd" "$root/tri-test" \
+            | awk '$2 == "=>" && $3 ~ /^\// {print $3} $1 ~ /^\/lib64\// {print $1}' | sort -u \
+            | while read -r lib; do
+                cp -L "$lib" "$root/usr/lib/x86_64-linux-gnu/"
+              done
+          docker build -t tri-rpc-ci -f - "$root" <<'EOF'
+          FROM ubuntu:24.04
+          COPY . /
+          RUN ldconfig
+          USER 10001:10001
+          WORKDIR /tmp
           EOF
       - name: Compare genesis through the real daemon on loopback only
         run: |
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
             --read-only --tmpfs /tmp:rw,nosuid,nodev,mode=1777 \
-            --mount "type=bind,src=$RUNNER_TEMP/tri-test,dst=/tri-test,readonly" \
             --entrypoint /tri-test tri-rpc-ci -test.v -test.timeout 2m -test.run '^TestClassicGenesis$'
