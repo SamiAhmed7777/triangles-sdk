@@ -124,6 +124,18 @@ jobs:
           SESSION_DRIVER: array
         run: vendor/bin/phpunit tests/Feature/Invoices/TrianglesCheckoutTest.php
 
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Test Paymenter checkout in desktop and mobile Chrome layouts
+        timeout-minutes: 6
+        run: |
+          npm install --prefix php/tests --ignore-scripts --no-save --no-package-lock playwright-core@1.66.0
+          cd paymenter-source
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          bash ../php/tests/paymenter-browser.sh
+
   python-tests:
     runs-on: ubuntu-latest
     steps:
