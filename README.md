@@ -29,14 +29,15 @@ Copy or import `payments.js` from this directory. The module is not published
 to a package registry.
 
 ```js
-import { quote, validAddress, uri } from './payments.js';
+import { quote, validAddress, uri, parseUri } from './payments.js';
 
 // Public test fixture only. Never send money to this example address.
 const address = 'TWrw4PfBWQkanfBfEVrAhLkhjyJaMQLNE6';
 if (!await validAddress(address)) throw new Error('Invalid receiving address');
 const amount = quote('12.34', '2.5'); // 30.850000 TRI
 const instructions = await uri(address, amount);
-console.log(amount, instructions);
+const request = await parseUri(instructions);
+console.log(request.address, request.amount); // amount is the string '30.850000'
 ```
 
 - `quote(total, rate)` accepts decimal strings and returns TRI to six
@@ -48,6 +49,13 @@ console.log(amount, instructions);
 - `uri(address, amount)` validates the receiving address and returns a
   `Triangles:` URI with a canonical amount. Invalid addresses or amounts
   cause errors.
+- `parseUri(text)` reads a plain `Triangles:<address>?amount=<decimal>` link
+  from a checkout or decoded QR code. It returns a promise for
+  `{ address, amount }` with a six-decimal string. The scheme is case-insensitive.
+  Only a single lowercase `amount` field is supported. Extra fields, fragments,
+  percent encoding and malformed inputs cause rejection. Compare both fields
+  with your saved invoice before displaying instructions. A valid checksum
+  alone cannot establish the intended recipient.
 
 The helpers do not reserve addresses, obtain exchange rates, detect
 transactions, authenticate an address owner, or confirm settlement. A merchant

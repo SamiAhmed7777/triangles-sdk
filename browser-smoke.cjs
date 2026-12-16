@@ -35,7 +35,7 @@ async function smoke() {
         });
         await page.goto(origin + '/');
         const result = await page.evaluate(async () => {
-            const { quote, validAddress, uri } = await import('/payments.js');
+            const { quote, validAddress, uri, parseUri } = await import('/payments.js');
             const address = 'TWrw4PfBWQkanfBfEVrAhLkhjyJaMQLNE6';
             const amount = quote('4.50', '3');
             let rejected = false;
@@ -44,12 +44,14 @@ async function smoke() {
                 amount,
                 valid: await validAddress(address),
                 invalid: await validAddress(address + '1'),
+                parsed: await parseUri(await uri(address, amount)),
                 uri: await uri(address, amount),
                 rejected,
             };
         });
         assert.deepEqual(result, {
             amount: '13.500000',
+            parsed: { address: 'TWrw4PfBWQkanfBfEVrAhLkhjyJaMQLNE6', amount: '13.500000' },
             valid: true,
             invalid: false,
             uri: 'Triangles:TWrw4PfBWQkanfBfEVrAhLkhjyJaMQLNE6?amount=13.500000',

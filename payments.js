@@ -67,3 +67,20 @@ export async function uri(address, amount) {
     }
     return 'Triangles:' + address + '?amount=' + quote(amount, '1');
 }
+
+/** Read a single mainnet payment request without opening a wallet. */
+export async function parseUri(text) {
+    if (typeof text !== 'string') throw new TypeError('Expected a TRI URI string.');
+    // Preserve Base58 case. Reject unrecognized fields and encoded separators
+    // instead of letting a URL parser silently normalize the original input.
+    const match = /^([A-Za-z]{9}):([A-Za-z0-9]{34})\?amount=([0-9]{1,10}(?:\.[0-9]{1,6})?)$/.exec(text);
+    if (!match || match[0] !== text || match[1].toLowerCase() !== 'triangles') {
+        throw new RangeError('Expected a Triangles payment URI with one amount.');
+    }
+    const address = match[2];
+    const amount = quote(match[3], '1');
+    if (!await validAddress(address)) {
+        throw new RangeError('Expected a mainnet TRI P2PKH address.');
+    }
+    return { address, amount };
+}

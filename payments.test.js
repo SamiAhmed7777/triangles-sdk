@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { quote, validAddress, uri } from './payments.js';
+import { quote, validAddress, uri, parseUri } from './payments.js';
 
 // Published C++/Rust test vectors, never merchant receiving addresses.
 const CURRENT = 'TWrw4PfBWQkanfBfEVrAhLkhjyJaMQLNE6';
@@ -105,8 +105,41 @@ test('fails closed if Web Crypto is unavailable', async () => {
     try {
         await assert.rejects(validAddress(CURRENT), /Web Crypto/);
         await assert.rejects(uri(CURRENT, '1'), /Web Crypto/);
+        await assert.rejects(parseUri('Triangles:' + CURRENT + '?amount=1'), /Web Crypto/);
     } finally {
         if (descriptor) Object.defineProperty(globalThis, 'crypto', descriptor);
         else delete globalThis.crypto;
+    }
+});
+
+test('reads SDK links for both recovery paths without losing precision', async () => {
+    for (const address of [CURRENT, LEGACY]) {
+        for (const amount of ['0.000001', '1.000001', '2222222.000000']) {
+            const link = await uri(address, amount);
+            assert.deepEqual(await parseUri(link), { address, amount });
+        }
+    }
+    assert.deepEqual(await parseUri('tRiAnGlEs:' + CURRENT + '?amount=1.2'),
+        { address: CURRENT, amount: '1.200000' });
+});
+
+test('rejects ambiguous, malformed and out-of-range payment links', async () => {
+    const base = 'Triangles:' + CURRENT;
+    for (const suffix of ['', '?amount=', '?amount=0', '?amount=2222222.000001',
+        '?amount=1.0000001', '?amount=1e2', '?amount=-1', '?amount=1&amount=2',
+        '?amount=1&label=shop', '?amount=1#fragment', '?amount=1%26amount=2',
+        '?amount=1\n', '?amount=1 ', '?Amount=1', '?amount=１']) {
+        await assert.rejects(parseUri(base + suffix), RangeError);
+    }
+    for (const value of [null, 123, {}, ['1']]) {
+        await assert.rejects(parseUri(value), TypeError);
+    }
+});
+
+test('rejects other schemes, address substitutions and invalid checksums', async () => {
+    for (const prefix of ['Bitcoin:' + CURRENT, 'Triangles://' + CURRENT,
+        'Triangles:' + CURRENT.slice(0, -1) + '7', 'Triangles:' + CURRENT.toLowerCase(),
+        'Triangles:' + encodedAddress(111, Buffer.alloc(20, 42))]) {
+        await assert.rejects(parseUri(prefix + '?amount=1'), RangeError);
     }
 });
