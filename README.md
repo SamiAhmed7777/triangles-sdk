@@ -7,6 +7,7 @@ offline receiving-address examples in three languages.
 | --- | --- | --- |
 | eIquidus staking output adapter | [explorer/eiquidus/](explorer/eiquidus/) | Offline explorer checks in CI |
 | JavaScript merchant module | [payments.js](payments.js) | `npm test` |
+| Read-only ENS recipient lookup | [ens.js](ens.js) | `npm test` (mocked public client) |
 | PHP merchant SDK and WooCommerce gateway | [php/](php/) | `php php/tests/test.php` and `node php/tests/blocks.cjs` |
 | Paymenter manual gateway | [php/paymenter/](php/paymenter/) | See the Paymenter contract test instructions |
 | FOSSBilling manual template and staging adapter | [php/fossbilling/](php/fossbilling/) | `php php/tests/fossbilling.php` and sandboxed Twig test |
@@ -62,6 +63,71 @@ transactions, authenticate an address owner, or confirm settlement. A merchant
 must allocate a unique receiving address for each invoice and persist its
 quoted amount. Verify payments manually. No use of `getreceivedbyaddress` is
 made, and successful URI construction never implies payment.
+
+## ENS recipient lookup (wallet integration foundation)
+
+`ens.js` supports read-only TRI mainnet address resolution through an
+explicitly supplied, trusted, ENSv2-ready client. It requests SLIP-0044
+coin type **2223** and decodes only EIP-2304 P2PKH/P2SH scripts (version
+65/28). It never falls back to Ethereum addresses or the historical 2222
+derivation index. The existing merchant module remains P2PKH-only.
+
+Use an ENSv2-ready version of viem (2.35.0+ per ENS documentation; the
+2.57.10 source interface was inspected). Configure the client with an
+operator-selected trusted Ethereum mainnet endpoint; do not use an
+untrusted site-supplied URL. CCIP Read is disabled in this first adapter
+so offchain records may fail rather than access a gateway. No provider,
+dependency, network call or name is selected automatically by the SDK.
+
+```js
+import { createPublicClient, http } from 'viem';
+import { mainnet } from 'viem/chains';
+import { normalize } from 'viem/ens';
+import { resolveTriEns, recheckTriEns } from './ens.js';
+
+// trustedRpcUrl is chosen by the wallet operator, not the web page/name.
+const client = createPublicClient({
+    chain: mainnet, transport: http(trustedRpcUrl),
+    ccipRead: false, cacheTime: 0,
+});
+const options = { client, normalize };
+// On explicit lookup (no lookup on keystrokes):
+const candidate = await resolveTriEns(userEnteredName, options);
+// Display candidate.name AND candidate.address in full. Require confirmation.
+// Only after explicit user confirmation, re-read for a changed record:
+const checked = await recheckTriEns(candidate, options);
+// Pass checked.address into the wallet's existing address validator and
+// ordinary transaction confirmation. This example does not send anything.
+```
+
+These are API usage examples, not a live-chain integration test.
+The first version deliberately accepts only simple ASCII .eth names
+(including valid subdomains) and calls the supplied ENSIP-15 normalizer.
+Mixed-case input must normalize to the displayed lowercase name.
+Unsupported records, names, failures, wrong chains, and a changed block or
+recipient fail closed. The record is read at an Ethereum safe block and
+that block's hash is rechecked; safe blocks can lag latest. The same
+trusted provider supplies all evidence: this is not an independent
+cryptographic proof of ownership, freshness or identity. The ENS record
+can change even after rechecking. Trust the provider only as much as its
+purpose permits; confirm the destination separately.
+
+**Desktop port:** keep lookup outside signing. In the classic Qt wallet,
+use a separate lookup dialog beside SendCoinsEntry so the existing Base58/
+onion widget and wallet model validator still receive literal addresses.
+In TRI7's egui send flow, resolve through an explicit read-only action,
+discard stale responses on input changes, and show both name and full
+address. In both clients, do not replace an address on timeout or
+automatically retry with another network or coin type. Recheck the
+record when the user accepts it; if changed, request new confirmation.
+Do not send, sign, pay, deploy or add a new default endpoint in this step.
+Test P2PKH and P2SH against both native wallet validators before enabling
+the integrated UI; testnet, direct address and onion behavior must stay
+unchanged. The offline TRI Pocket preview stays offline.
+
+References: [ENS address lookup](https://docs.ens.domains/web/resolution/),
+[EIP-2304](https://eips.ethereum.org/EIPS/eip-2304),
+[ENS name normalization](https://docs.ens.domains/resolution/names/).
 
 ## License
 

@@ -4,7 +4,10 @@
   "private": true,
   "description": "Offline TRI merchant quotes and payment instructions",
   "type": "module",
-  "exports": "./payments.js",
+  "exports": {
+    ".": "./payments.js",
+    "./ens": "./ens.js"
+  },
   "scripts": {
     "test": "node --test"
   },
