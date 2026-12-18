@@ -17,3 +17,13 @@ p { color: #bdc6e1; font-size: 13px }
 section { background: #222842; border-radius: 16px; padding: 16px; margin-top: 15px; overflow-wrap: anywhere; white-space: pre-line }
 canvas { display: block; margin: 0 auto 15px; max-width: 100%; height: auto !important }
 :focus-visible { outline: 3px solid #ffd39a; outline-offset: 1px }
+nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px }
+nav button { padding: 11px 3px; font-size: 14px }
+button[hidden], form[hidden] { display: none }
+select { width: 100%; font: inherit; background: #191e36; color: white; padding: 12px; margin: 6px 0 14px; border-radius: 10px }
+.secondary { background: #363f67; color: white; margin-top: 9px }
+section button { margin-top: 14px }
+section strong { font-size: 21px; color: #74f1cd; display: block }
+section textarea { margin-bottom: 0 }
+#snapshot { height: 190px; font: 13px/1.5 monospace }
+details { margin: 0 0 18px } summary { cursor: pointer; color: #74f1cd }
