@@ -55,7 +55,7 @@ export function validateRpcUrl(raw) {
     return url.href;
 }
 
-async function createOptions() {
+export async function createOptions() {
     const endpoint = validateRpcUrl(process.env.TRI_ENS_RPC_URL);
     const { createPublicClient, http } = await import('viem');
     const { mainnet } = await import('viem/chains');
@@ -97,3 +97,4 @@ async function main() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     await main();
 }
+
