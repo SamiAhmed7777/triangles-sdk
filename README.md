@@ -17,6 +17,18 @@ The PHP SDK and gateway were moved together to preserve the plugin's local
 dependency and ZIP layout. The Python adapter continues to use the TRI7
 wallet's current and legacy public derivation fixtures.
 
+## Verified merchant staging status
+
+On December 17, 2026, the project’s [hosted staging report](https://github.com/SamiAhmed7777/triangles-sdk/issues/9#issuecomment-7814539755) recorded the following results at SDK commit `17b84d18fd4ba20ab905fcf676b39471ebac0eaf`. The [SDK CI run](https://github.com/SamiAhmed7777/triangles-sdk/actions/runs/50098595359) also completed all nine jobs successfully at that revision.
+
+| Platform | Version tested | Reported disposable checkout result |
+| --- | --- | --- |
+| WooCommerce | WordPress 7.2, WooCommerce 11.3.2, TRI plugin 0.1.0 | PASS: desktop/mobile checkout, six-decimal quote precision, distinct addresses and unpaid orders |
+| Paymenter | e36ffdd | PASS: desktop/mobile checkout, fixed quote and pending invoice with zero transactions |
+| FOSSBilling | a58ba155 | PASS: desktop/mobile one-time checkout, fixed quote and invoice left unpaid; host template workaround documented in the report |
+
+These are synthetic, no-funds staging results, not production settlement tests or marketplace approvals. Each integration remains a manual-payment staging preview. FOSSBilling 0.8.9 is unsupported. New revisions require their own review and applicable retests. Follow [issue #9](https://github.com/SamiAhmed7777/triangles-sdk/issues/9) for subsequent evidence.
+
 ## JavaScript merchant helpers
 
 Dependency-free ES module for creating manual TRI payment instructions in a
