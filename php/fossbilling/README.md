@@ -2,7 +2,7 @@
 
 ## Staging gateway ZIP
 
-The experimental adapter targets FOSSBilling development commit a58ba155. Version 0.8.9 lacks the required manual approval interface and is explicitly unsupported. The manifest excludes it. Future releases need compatibility testing before directory submission. Use only disposable test installations. No full installation or approval workflow has been tested.
+The experimental adapter targets FOSSBilling development commit a58ba155. Version 0.8.9 lacks the required manual approval interface and is explicitly unsupported. The manifest excludes it. Future releases need compatibility testing before directory submission. Use only disposable test installations. The December 17 [hosted staging report](https://github.com/SamiAhmed7777/triangles-sdk/issues/9#issuecomment-7814539755) records a passing disposable desktop/mobile checkout on a58ba155 at SDK commit `17b84d18fd4ba20ab905fcf676b39471ebac0eaf`: the synthetic invoice remained unpaid, with zero transactions and charge attempts. That host required the upstream invoice-template workaround described in the report. Actual payment settlement, manual approval of a paid invoice and marketplace approval remain unverified.
 
 Run `sh php/fossbilling/build.sh "$PWD/triangles-staging.zip"` from the SDK root with zip installed and a new output path. The archive root contains the manifest and Triangles.php. The extension belongs under library/Payment/Adapter/Triangles. Configure one-time USD payments only. Supply the JSON array described below in the quotes field. Keep an independent permanent address ledger. The adapter inherits the host's manual approval workflow and rejects incompatible hosts. Never issue payment instructions from test addresses.
 

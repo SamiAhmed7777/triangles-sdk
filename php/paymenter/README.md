@@ -14,7 +14,7 @@ Use internal numeric invoice and customer IDs, the two-decimal outstanding USD a
 
 The gateway has no callbacks, automatic credit, refunds or recurring billing. Verify settlement independently, including chain confirmations and any prior credits. Never use TRI7 getreceivedbyaddress minconf for settlement. No keys or wallet RPC settings belong in this file.
 
-Run `PAYMENTER_ROOT=/absolute/path/to/Paymenter sh php/tests/paymenter.sh` from the SDK root with the pinned source above. This exercises Paymenter's real loader and gateway base classes with synthetic invoice and view substitutes. A full Laravel/Livewire checkout and storage permissions still need verification in a disposable installation.
+Run `PAYMENTER_ROOT=/absolute/path/to/Paymenter sh php/tests/paymenter.sh` from the SDK root with the pinned source above. This exercises Paymenter's real loader and gateway base classes with synthetic invoice and view substitutes. The later Livewire and browser tests below cover checkout in disposable installations. The December 17 [hosted staging report](https://github.com/SamiAhmed7777/triangles-sdk/issues/9#issuecomment-7814539755) also records a passing desktop/mobile checkout at SDK commit `17b84d18fd4ba20ab905fcf676b39471ebac0eaf`. Production storage configuration, settlement and marketplace approval remain unverified.
 
 ## Staging ZIP
 
@@ -31,7 +31,7 @@ The contract test requires zip and unzip. It extracts this layout and runs the p
 
 ## Livewire integration test
 
-The SDK CI workflow stages this gateway in a fresh checkout of the pinned Paymenter source. It uses Laravel's test runner dependencies, an in-memory SQLite database and a separate disposable MariaDB service, a synthetic customer and an unpaid invoice. Quotes for a different customer and cancelled invoices must stay hidden. Two checkout attempts must display the same quote without creating a transaction. After a simulated partial credit, the old quote must disappear. This exercises the server-rendered Livewire component. Browser interaction and deployment still require separate verification.
+The SDK CI workflow stages this gateway in a fresh checkout of the pinned Paymenter source. It uses Laravel's test runner dependencies, an in-memory SQLite database and a separate disposable MariaDB service, a synthetic customer and an unpaid invoice. Quotes for a different customer and cancelled invoices must stay hidden. Two checkout attempts must display the same quote without creating a transaction. After a simulated partial credit, the old quote must disappear. This exercises the server-rendered Livewire component. The separate browser test and linked hosted staging report cover browser interaction; production deployment is not verified.
 
 Keep this test in disposable CI. It uses RefreshDatabase and must never run with a merchant database or real quote file.
 
