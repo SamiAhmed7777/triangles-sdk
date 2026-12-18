@@ -66,3 +66,22 @@ test('approval pins HTTPS site and document, sends only once', async () => {
     await assert.rejects(prepareShare(api, address));
     assert.equal(calls.length, 3);
 });
+
+test('contacts require a fresh validated preview from the same session', async () => {
+    const book = new Contacts();
+    const otherBook = new Contacts();
+    const entry = await book.preview('Ada', address);
+    assert.throws(() => book.save({ label: 'Ada', address: 'not-an-address', record: null }),
+        /preview/i);
+    assert.throws(() => book.save({ ...entry }), /preview/i);
+    assert.throws(() => otherBook.save(entry), /preview/i);
+    assert.throws(() => { entry.address = 'not-an-address'; }, TypeError);
+    const key = book.save(entry);
+    assert.equal(await book.destination(key), address);
+    book.remove(key);
+    assert.throws(() => book.save(entry), /preview/i);
+    await assert.rejects(book.destination(key));
+    const fresh = await book.preview('Ada', address);
+    assert.equal(book.save(fresh), key);
+    assert.equal(await book.destination(key), address);
+});

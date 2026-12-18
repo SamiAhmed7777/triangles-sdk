@@ -18,6 +18,7 @@ export async function checkout(address, lines) {
 // Session only. A pinned ENS destination must be rechecked before creating a QR.
 export class Contacts {
     #entries = new Map();
+    #previews = new WeakSet();
     async preview(label, address, options) {
         if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,62}$/.test(label) || label.trim() !== label)
             throw Error('Use a short name without surrounding spaces.');
@@ -27,9 +28,14 @@ export class Contacts {
         const record = lookup ? await resolveTriEns(label, options) : null;
         const destination = record?.address ?? address;
         if (!await validAddress(destination)) throw Error('Check the TRI address.');
-        return Object.freeze({ label, address: destination, record });
+        const entry = Object.freeze({ label, address: destination, record });
+        this.#previews.add(entry);
+        return entry;
     }
     save(entry) {
+        // Only the exact object returned by this session's validation is eligible.
+        // Consume it even on a duplicate-name rejection; retry with a new preview.
+        if (!this.#previews.delete(entry)) throw Error('Create a fresh contact preview first.');
         const key = entry.label.toLowerCase();
         if (this.#entries.has(key)) throw Error('Name already saved.');
         this.#entries.set(key, entry);
