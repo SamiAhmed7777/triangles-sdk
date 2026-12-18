@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -50,10 +51,14 @@ for (const bad of [reply(1n), reply(2n, 'aaaaaaaaaaaaaaaa'), reply(2n, id, 3n), 
 }
 console.log('Verified offer and reply, rejected', invalid.length + 4, 'invalid cases');
 
+const manifest = dir => JSON.parse(readFileSync('dist/' + dir + '/manifest.json', 'utf8'));
+assert.equal(manifest('extension').permissions, undefined);
+assert.deepEqual(manifest('connect').permissions, ['activeTab', 'scripting']);
+assert.equal(manifest('connect').host_permissions, undefined);
 const browser = await chromium.launch(process.env.TRI_CHROME ?
     { executablePath: process.env.TRI_CHROME, args: ['--disable-gpu'] } : { channel: 'chrome' });
 try {
-    for (const [file, width] of [['TRI-Pocket.html', 320], ['extension/index.html', 380]]) {
+    for (const [file, width] of [['TRI-Pocket.html', 320], ['extension/index.html', 380], ['TRI-Pocket.html', 768]]) {
         const page = await browser.newPage({ viewport: { width, height: 600 }, offline: true });
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
@@ -64,11 +69,35 @@ try {
         await page.fill('#amount', '0.000001');
         await page.click('#request button');
         await page.waitForSelector('canvas');
-        assert.equal(await page.textContent('section'), 'Triangles:' + address(1n) + '?amount=0.000001');
+        const link = 'Triangles:' + address(1n) + '?amount=0.000001';
+        assert.equal(await page.locator('section textarea').first().inputValue(), link);
+        assert.equal(await page.locator('section textarea').last().inputValue(), '<a href="' + link + '">Donate 0.000001 TRI</a>');
         await page.fill('#amount', '0');
         assert.equal(await page.locator('canvas').count(), 0);
         await page.click('#request button');
         await page.getByText('Amount must be positive.').waitFor();
+        assert.equal(await page.isVisible('#site'), false);
+        await page.click('#people');
+        await page.fill('#label', 'Museum');
+        await page.fill('#recipient', address(1n));
+        await page.click('#book button[type=submit], #book button:not([type])');
+        await page.click('section button');
+        await page.click('#use');
+        assert.equal(await page.inputValue('#address'), address(1n));
+        assert.equal(await page.inputValue('#amount'), '');
+        await page.click('#sale');
+        await page.fill('#merchant', address(1n));
+        await page.fill('#prices', '0.1\n0.2\n0.000001');
+        await page.click('#register button:not([type])');
+        await page.waitForSelector('canvas');
+        assert.equal(await page.inputValue('section textarea'), 'Triangles:' + address(1n) + '?amount=0.300001');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        await page.click('#register button[type=reset]');
+        assert.equal(await page.locator('canvas').count(), 0);
+        await page.click('#stake');
+        await page.click('#staking button');
+        await page.getByText(/0.330000 TRI/).waitFor();
+        assert.match(await page.textContent('section'), /0.050000 TRI/);
         await page.click('#exchange');
         await page.fill('#offer', offer);
         await page.fill('#reply', reply());

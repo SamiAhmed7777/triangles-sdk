@@ -33,8 +33,39 @@ tracking, balance, signing, message transport, trading or settlement.
 The MAZA mobile client separates device signing from a watch-only service.
 Before building a native TRI signer, test current 2223 and legacy 2222 recovery
 against TRI7 and compare timestamped transaction bytes with both TRI wallets.
-Do not import MAZA's derivation path or transaction serializer. For the browser
-keep the preview isolated from sites. No content scripts or injected provider.
+Do not import MAZA's derivation path or transaction serializer. For the default browser
+keep the preview isolated from sites. No persistent content scripts or injected provider.
 Compare with TRI7's src/swap.rs and src/smsg.rs before extending the protocol.
 Tests use synthetic JS signatures and exercise the popup as an offline page.
 Native devices and TRI7-to-browser transport need separate verification.
+
+## Pocket tools preview
+
+All features are for public fixtures. No real orders or payments. The preview
+does not verify ownership or settlement. Closing the popup clears the session.
+
+* TRI Pay renders a QR, a six-decimal payment URI and fixed-amount donation
+  link markup. Register sums up to 50 TRI prices with integer arithmetic.
+  Clear sale removes the QR and inputs. These previews have no order ledger,
+  exchange rate, automatic address allocation or paid state.
+* Contacts require review before saving. Selecting a contact fills the
+  destination and clears the prior amount. The Contacts adapter accepts
+  an explicit ENS client and normalizer via preview and destination. It
+  rechecks coin type 2223 before reuse. The offline builds have no provider
+  and refuse .eth names. No online recipient lookup is enabled.
+* Staking models a user-supplied snapshot. Weight and flags are diagnostics.
+  Effective TRI-days are already age-adjusted, capped at the SDK amount limit
+  for this example. The fee-free subsidy follows TRI7 src/stake.rs stake_reward
+  and src/consensus.rs at 43b1275. It does not predict a win. History takes
+  distinct synthetic IDs and net rewards only. There is no balance import.
+
+### Optional Chromium Connect build
+
+Load dist/connect instead of dist/extension only to test one-time address
+sharing. The default extension and HTML preview do not connect. The separate
+build requests activeTab and scripting, with no host permissions or background
+worker. Open the popup on an HTTPS test site, enter a public fixture, review
+the exact origin and address and explicitly choose Share once. The top-level
+document receives a window message with type tri:address and address. A site
+can retain or spoof such a message. Never treat it as proof of identity,
+ownership, authorization or payment. No persistent grants or signing.

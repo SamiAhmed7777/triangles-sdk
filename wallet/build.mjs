@@ -1,3 +1,4 @@
+import { cpSync } from 'node:fs';
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -13,10 +14,11 @@ const css = read('style.css');
 const js = read('dist/extension/app.js');
 writeFileSync('dist/extension/index.html', html);
 writeFileSync('dist/extension/style.css', css + '\nbody { width: 380px }\n');
-writeFileSync('dist/extension/manifest.json', JSON.stringify({
-    manifest_version: 3, name: 'TRI Pocket Preview', version: '0.1.0',
+const manifest = {
+    manifest_version: 3, name: 'TRI Pocket Preview', version: '0.2.0', minimum_chrome_version: '106',
     action: { default_popup: 'index.html' }
-}, null, 2));
+};
+writeFileSync('dist/extension/manifest.json', JSON.stringify(manifest, null, 2));
 
 const hash = value => "'sha256-" + createHash('sha256').update(value).digest('base64') + "'";
 writeFileSync('dist/TRI-Pocket.html', html
@@ -35,3 +37,8 @@ for (const name of packages) {
     notices += name + '\n' + read(dir + '/' + readdirSync(dir).find(file => /^license(\.md)?$/i.test(file))) + '\n';
 }
 writeFileSync('dist/extension/NOTICE.txt', notices);
+
+cpSync('dist/extension', 'dist/connect', { recursive: true });
+writeFileSync('dist/connect/manifest.json', JSON.stringify({
+    ...manifest, name: 'TRI Pocket Connect Preview', permissions: ['activeTab', 'scripting']
+}, null, 2));
