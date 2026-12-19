@@ -18,5 +18,8 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SamiAhmed7777/triangles-sdk.git"
+  },
+  "bin": {
+    "tri-ens": "./ens-cli.mjs"
   }
 }
