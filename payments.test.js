@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { quote, validAddress, uri, parseUri } from './payments.js';
 
@@ -141,5 +142,20 @@ test('rejects other schemes, address substitutions and invalid checksums', async
         'Triangles:' + CURRENT.slice(0, -1) + '7', 'Triangles:' + CURRENT.toLowerCase(),
         'Triangles:' + encodedAddress(111, Buffer.alloc(20, 42))]) {
         await assert.rejects(parseUri(prefix + '?amount=1'), RangeError);
+    }
+});
+
+
+// Shared with PHP; values were independently computed with exact decimal arithmetic.
+test('matches shared merchant quote rounding and rejection fixtures', () => {
+    const cases = JSON.parse(readFileSync(new URL('./fixtures/merchant-quotes.json', import.meta.url), 'utf8'));
+    assert.equal(cases.length, 54);
+    for (const [total, rate, expected] of cases) {
+        const label = JSON.stringify([total, rate]);
+        if (expected === null) {
+            assert.throws(() => quote(total, rate), RangeError, label);
+        } else {
+            assert.equal(quote(total, rate), expected, label);
+        }
     }
 });
