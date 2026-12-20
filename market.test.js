@@ -60,3 +60,29 @@ test('invalid trade, duplicate, future and cap',()=>{
   for(const fields of [{at:now+1},{network:'mainnet'},{triAmount:'1.0000001'},{triAmount:'2222222.000001'},{quoteAmount:'0'},{id:'not-a-hash'}])
     assert.throws(()=>summarizeReportedTrades([trade(1,fields)],options));
 });
+import { dailyReportedCandles } from './market.js';
+test('daily OHLCV deterministic, sorted by UTC and no synthetic days',()=>{
+  const start=Math.floor(now/86400)*86400-86400*3;
+  const records=[
+    trade(5,{at:start+86400*2,triAmount:'9',quoteAmount:'9'}),
+    trade(3,{at:start+3,triAmount:'4',quoteAmount:'1'}),
+    trade(1,{at:start+1,triAmount:'2',quoteAmount:'1'}),
+    trade(2,{at:start+2,triAmount:'2',quoteAmount:'3'})
+  ];
+  const candles=dailyReportedCandles(records,options);
+  assert.equal(candles.length,2);
+  const c=candles[0];
+  assert.deepEqual([c.open,c.high,c.low,c.close,c.triVolume,c.quoteVolume,c.tradeCount],
+    ['0.5','1.5','0.25','0.25','8','5',3]);
+  assert.equal(c.source,'reported-settlement (unverified)');
+  assert.deepEqual(candles,dailyReportedCandles(records.reverse(),options));
+  assert.equal(candles[1].start,start+86400*2);
+});
+test('current candle is partial, duplicate record is rejected',()=>{
+  assert.equal(dailyReportedCandles([trade(1)],options)[0].partial,true);
+  assert.throws(()=>dailyReportedCandles([trade(1),trade(1)],options));
+});
+test('below-resolution candle price is unavailable rather than zero',()=>{
+  const [c]=dailyReportedCandles([trade(1,{triAmount:'2',quoteAmount:'0.000000000000000001'})],options);
+  assert.equal(c.open,null);
+});
