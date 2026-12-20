@@ -26,6 +26,13 @@ and calculates an indicative weighted rate from caller-reported totals. It
 rejects duplicate record identifiers within one import. This is not
 cross-chain proof validation, a trade engine, or a merchant quote oracle.
 
+`dailyReportedCandles` additionally produces deterministic UTC daily OHLCV
+preview records from reported totals. It orders equal-time records by ID,
+compares rates exactly before flooring displayed prices to 18 places,
+marks the open UTC day partial, and emits no empty-day candles. Below-resolution
+prices are null rather than fabricated zero quotes. These are unverified
+preview records, not yet blockchain payloads or a chain-verified archive.
+
 ## Message exchange development gates
 
 The existing SWAP/1 inspector checks signed terms; it does not check funds or
