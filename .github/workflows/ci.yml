@@ -238,3 +238,22 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r python/requirements.txt
       - run: python -m unittest discover -s python -v
+
+  bip-utils-interop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: SamiAhmed7777/bip_utils
+          ref: 06f688b6112d663e79ad71f31d40f7687299bc3c
+          path: bip-utils-source
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install and run the pinned BIP44 interoperability tests
+        working-directory: bip-utils-source
+        run: |
+          python -m pip install .
+          python -m unittest discover -s tests/bip/bip44 -v
