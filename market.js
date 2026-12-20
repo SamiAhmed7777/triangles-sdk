@@ -105,3 +105,50 @@ export function summarizeReportedTrades(trades, { network, now } = {}) {
     }
     return validateMarketSnapshot({ version: 'TRI-MARKET/1', network, asOf: now, quotes }, { network, now });
 }
+
+// Deterministic UTC daily OHLCV preview from caller-reported records.
+// No synthetic candles, no network access, no assertion of settlement.
+export function dailyReportedCandles(trades, { network, now } = {}) {
+    check(networks.includes(network) && epoch(now), 'explicit network and time required');
+    check(Array.isArray(trades) && trades.length <= MAX_RECORDS, 'invalid trade list');
+    const seen = new Set();
+    const groups = new Map();
+    const cmp = (a,b) => a.quote*b.tri < b.quote*a.tri ? -1 :
+        a.quote*b.tri > b.quote*a.tri ? 1 : 0;
+    for (const trade of trades) {
+        check(record(trade) && trade.network === network && PAIRS.includes(trade.pair), 'invalid trade');
+        check(typeof trade.id === 'string' && /^[a-f0-9]{64}$/.test(trade.id) &&
+            !seen.has(trade.id), 'duplicate or invalid reported trade ID');
+        seen.add(trade.id);
+        check(epoch(trade.at) && trade.at <= now, 'invalid trade timestamp');
+        const tri = units(trade.triAmount, 6);
+        check(tri <= MAX_TRI, 'TRI amount exceeds cap');
+        const other = units(trade.quoteAmount, 18);
+        const start = Math.floor(trade.at / 86400) * 86400;
+        const key = start + ':' + trade.pair;
+        const group = groups.get(key) || {start,pair:trade.pair,items:[]};
+        group.items.push({id:trade.id,at:trade.at,tri,quote:other});
+        groups.set(key,group);
+    }
+    return [...groups.values()].sort((a,b)=>a.start-b.start || PAIRS.indexOf(a.pair)-PAIRS.indexOf(b.pair)).map(group=>{
+        const items=group.items.sort((a,b)=>a.at-b.at || (a.id < b.id ? -1 : 1));
+        let high=items[0], low=items[0], triVolume=0n, quoteVolume=0n;
+        for(const item of items){
+            if(cmp(item,high)>0) high=item;
+            if(cmp(item,low)<0) low=item;
+            triVolume+=item.tri;
+            quoteVolume+=item.quote;
+        }
+        const price = item => {
+            const rate = item.quote * TRI_SCALE / item.tri;
+            return rate === 0n ? null : decimal(rate);
+        };
+        return {
+            version:'TRI-CANDLE-PREVIEW/1',network,pair:group.pair,start:group.start,
+            intervalSeconds:86400,source:'reported-settlement (unverified)',
+            open:price(items[0]),high:price(high),low:price(low),close:price(items.at(-1)),
+            triVolume:decimal(triVolume * (SCALE/TRI_SCALE)),quoteVolume:decimal(quoteVolume),
+            tradeCount:items.length,partial:now-group.start<86400
+        };
+    });
+}
