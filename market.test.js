@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validateMarketSnapshot, marketRows, summarizeReportedTrades } from './market.js';
+const now = 1800000000;
+const network = 'testnet';
+const options = {now, network};
+const sample = () => ({version:'TRI-MARKET/1',network,asOf:now,quotes:{
+  BTC:{price:'0.00000125',source:'reference',tradeCount:0},
+  USDT:{price:'0.125',source:'reported-settlement',tradeCount:2}
+}});
+const trade = (n, fields = {}) => ({id:n.toString(16).padStart(64,'0'),network,pair:'USDT',at:now,triAmount:'2',quoteAmount:'1',...fields});
+test('explicit provenance and missing quote', () => {
+  const [btc, eth, usdt] = marketRows(sample(),options);
+  assert.equal(btc.source,'reference (unverified)');
+  assert.deepEqual(eth,{pair:'TRI/ETH',status:'unavailable',price:null});
+  assert.equal(usdt.source,'reported settlement (unverified)');
+});
+test('stale and future boundaries', () => {
+  const s=sample(); s.asOf=now-3600;
+  assert.equal(marketRows(s,options)[0].status,'reported');
+  s.asOf--; assert.equal(marketRows(s,options)[0].status,'stale');
+  s.asOf=now+60; assert.doesNotThrow(()=>marketRows(s,options));
+  s.asOf++; assert.throws(()=>marketRows(s,options));
+});
+test('wrong network, version and missing context fail closed', () => {
+  assert.throws(()=>validateMarketSnapshot(sample(),{network:'mainnet',now}));
+  assert.throws(()=>validateMarketSnapshot(sample()));
+  assert.throws(()=>validateMarketSnapshot({...sample(),version:'other'},options));
+});
+test('invalid prices rejected', () => {
+  for (const price of [0.125,'0','-1','1e-8','01','1.','0.0000000000000000001','1234567890123456789','NaN']) {
+    const s=sample(); s.quotes.BTC.price=price;
+    assert.throws(()=>validateMarketSnapshot(s,options));
+  }
+});
+test('invalid source, count and unsupported market rejected',()=>{
+  for(const changes of [{source:'verified'},{tradeCount:1},{source:'reported-settlement',tradeCount:0},{tradeCount:1000001}]){
+    const s=sample(); Object.assign(s.quotes.BTC,changes);
+    assert.throws(()=>validateMarketSnapshot(s,options));
+  }
+  const s=sample(); s.quotes.USD=s.quotes.USDT;
+  assert.throws(()=>validateMarketSnapshot(s,options));
+});
+test('weighted by TRI amount, not average of prices; all markets',()=>{
+  const s=summarizeReportedTrades([trade(1),trade(2,{triAmount:'8',quoteAmount:'6'}),
+    trade(3,{pair:'BTC',triAmount:'3',quoteAmount:'0.00000001'}),
+    trade(4,{pair:'ETH',triAmount:'1',quoteAmount:'0.00003'})],options);
+  assert.equal(s.quotes.USDT.price,'0.7');
+  assert.equal(s.quotes.USDT.tradeCount,2);
+  assert.equal(s.quotes.BTC.price,'0.000000003333333333');
+  assert.equal(s.quotes.ETH.price,'0.00003');
+});
+test('old trades excluded; no fake zero price',()=>{
+  const s=summarizeReportedTrades([trade(1,{at:now-3601})],options);
+  assert.deepEqual(s.quotes,{});
+  assert.deepEqual(summarizeReportedTrades([trade(2,{triAmount:'2',quoteAmount:'0.000000000000000001'})],options).quotes,{});
+});
+test('invalid trade, duplicate, future and cap',()=>{
+  assert.throws(()=>summarizeReportedTrades([trade(1),trade(1,{pair:'ETH'})],options));
+  for(const fields of [{at:now+1},{network:'mainnet'},{triAmount:'1.0000001'},{triAmount:'2222222.000001'},{quoteAmount:'0'},{id:'not-a-hash'}])
+    assert.throws(()=>summarizeReportedTrades([trade(1,fields)],options));
+});
