@@ -26,4 +26,19 @@ foreach (['0','-1','1e2','1,50','1.0000001','2222222.000001','9999999999.999999'
     } catch (InvalidArgumentException $expected) {}
 }
 verify(Payments::uri($address,'1.2')==="Triangles:$address?amount=1.200000", 'URI');
-echo "SDK checks passed\n";
+// Shared with the JavaScript SDK, using independently calculated decimal results.
+$cases = json_decode(file_get_contents(__DIR__.'/../../fixtures/merchant-quotes.json'), true, 512, JSON_THROW_ON_ERROR);
+verify(count($cases) === 54, 'Shared fixture count');
+foreach ($cases as [$total, $rate, $expected]) {
+    $label = json_encode([$total, $rate], JSON_THROW_ON_ERROR);
+    if ($expected === null) {
+        try {
+            Payments::quote($total, $rate);
+            throw new RuntimeException('Shared invalid quote accepted: '.$label);
+        } catch (InvalidArgumentException $rejected) {}
+    } else {
+        verify(Payments::quote($total, $rate) === $expected, 'Shared quote mismatch: '.$label);
+    }
+}
+echo "SDK checks passed (54 shared merchant quote fixtures)\n";
+
