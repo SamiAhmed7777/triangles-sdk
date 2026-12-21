@@ -16,7 +16,7 @@ function record(value) {
         (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
 }
 function epoch(value) {
-    return Number.isSafeInteger(value) && value >= 0;
+    return Number.isSafeInteger(value) && value > 0;
 }
 function units(value, decimals) {
     check(typeof value === 'string' && value.length <= 38 &&
@@ -34,7 +34,8 @@ function decimal(value) {
     return whole.toString() + (fraction ? '.' + fraction : '');
 }
 function quote(source) {
-    check(record(source), 'invalid quote');
+    check(record(source) && Object.keys(source).length === 3 &&
+        ['price', 'source', 'tradeCount'].every(key => Object.hasOwn(source, key)), 'invalid quote');
     const { price, source: kind, tradeCount } = source;
     units(price, 18);
     check(kind === 'reference' || kind === 'reported-settlement', 'invalid source');
@@ -44,7 +45,9 @@ function quote(source) {
 }
 export function validateMarketSnapshot(snapshot, { network, now } = {}) {
     check(networks.includes(network) && epoch(now), 'explicit network and time required');
-    check(record(snapshot) && snapshot.version === 'TRI-MARKET/1', 'invalid snapshot version');
+    check(record(snapshot) && Object.keys(snapshot).length === 4 &&
+        ['version', 'network', 'asOf', 'quotes'].every(key => Object.hasOwn(snapshot, key)) &&
+        snapshot.version === 'TRI-MARKET/1', 'invalid snapshot version or fields');
     check(snapshot.network === network, 'wrong network');
     check(epoch(snapshot.asOf) && snapshot.asOf <= now + 60, 'invalid snapshot timestamp');
     check(record(snapshot.quotes), 'invalid quotes');

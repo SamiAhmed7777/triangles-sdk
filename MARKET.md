@@ -16,7 +16,9 @@ Use exact positive decimal strings, at most 18 digits on either side of the
 decimal point; TRADE quantities use six places for TRI. Prices are quote
 currency units per one TRI. Missing means unavailable, not zero.
 The importing wallet must know its expected network and clock independently.
-A snapshot more than 60 seconds in the future is invalid, older than one hour
+Both timestamps must be positive safe integers. Export only the documented top-level
+and quote fields; both wallets accept at most 4096 bytes of JSON. A snapshot more
+than 60 seconds in the future is invalid, older than one hour
 is stale. A source is always labeled unverified upon import; neither a file nor
 a count is evidence of actual trade settlement. Reference observations have
 count zero; reported settlement observations have counts 1–1,000,000.

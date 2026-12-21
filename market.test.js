@@ -86,3 +86,18 @@ test('below-resolution candle price is unavailable rather than zero',()=>{
   const [c]=dailyReportedCandles([trade(1,{triAmount:'2',quoteAmount:'0.000000000000000001'})],options);
   assert.equal(c.open,null);
 });
+
+test('canonical interop fixture shared with both wallet parsers', () => {
+    const json = '{"version":"TRI-MARKET/1","network":"mainnet","asOf":1800000000,"quotes":{"BTC":{"price":"0.00000001","source":"reference","tradeCount":0},"ETH":{"price":"0.000035710000000001","source":"reported-settlement","tradeCount":2}}}';
+    const value = JSON.parse(json);
+    const ctx = {network:'mainnet',now:1800000000};
+    assert.deepEqual(validateMarketSnapshot(value, ctx), value);
+    assert.equal(JSON.stringify(validateMarketSnapshot(value, ctx)), json);
+    assert.equal(marketRows(value, ctx)[1].price,'0.000035710000000001');
+    assert.equal(marketRows(value, ctx)[2].status,'unavailable');
+    assert.throws(()=>validateMarketSnapshot({...value,extra:true},ctx));
+    assert.throws(()=>validateMarketSnapshot({...value,asOf:0},ctx));
+    assert.throws(()=>validateMarketSnapshot(value,{...ctx,now:0}));
+    assert.throws(()=>validateMarketSnapshot({...value,asOf:Number.MAX_SAFE_INTEGER+1},ctx));
+    assert.throws(()=>validateMarketSnapshot({...value,quotes:{...value.quotes,BTC:{...value.quotes.BTC,extra:true}}},ctx));
+});
