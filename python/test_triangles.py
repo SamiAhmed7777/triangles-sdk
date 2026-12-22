@@ -3,11 +3,11 @@
 import unittest
 
 from hdwallet import HDWallet
-from hdwallet.derivations import BIP44Derivation
+from hdwallet.derivations import BIP44Derivation, CustomDerivation
 from hdwallet.hds import BIP32HD
 from hdwallet.mnemonics import BIP39Mnemonic
 
-from triangles import Triangles
+from triangles import Triangles, derive_account_address
 
 MN12 = "abandon " * 11 + "about"
 
@@ -40,3 +40,90 @@ class TrianglesTests(unittest.TestCase):
         wallet = HDWallet(cryptocurrency=Triangles).from_public_key(public_key=public_key)
         self.assertEqual(wallet.address(), "TWrw4PfBWQkanfBfEVrAhLkhjyJaMQLNE6")
         self.assertIsNone(wallet.private_key())
+
+
+class AccountPublicKeyTests(unittest.TestCase):
+    # Generated independently from the public MN12 fixture using BIP39
+    # PBKDF2-HMAC-SHA512, BIP32 HMAC-SHA512, OpenSSL secp256k1 public
+    # points, HASH160 and Base58Check. Never use these for actual payments.
+    VECTORS = (
+        (2223, "",
+         "xpub6CfWssXb4brAT8kdwpDM4TAuWXJvrXCed52ZVgkYCprJxgrEFe3etQjLcfxhGVD53kqzbsYXF4SpeMQhSW9FVnZkgGTnqkg6DbNKan9HZmE",
+         ((0, 0, "TWrw4PfBWQkanfBfEVrAhLkhjyJaMQLNE6"),
+          (0, 1, "TBJZfB8YUHdo1iXSa1TRtoycL8rHAmiUPk"),
+          (1, 2, "TSDLg1CRzpY5MUhUndF4U9GMyBy3Cz3wrP"),
+          (0, 2147483647, "TVYLJoWneynVd1KHepKdLD6CQuhpjtaV4x"))),
+        (2222, "",
+         "xpub6CEEUYyDWaKtyEVuu6U5VZpAP8jK9aB5z56JEdxoGg9C9MJZno3YgyyiR1SBfq2Bomj53jjqNKWLsBdZ6ZUgLoN239VbdiPbfcfFbWnpFPH",
+         ((0, 0, "TDrHzzu8pwHh1i4p2UwCFcQi3ktsBXpDDy"),
+          (0, 1, "TTnL9domAvoj5jbEdFdWegx3J9GpguXeKs"),
+          (1, 2, "TH6JDJzrBK44kZgVB5wTDk3WhkB5Q8KdDJ"),
+          (0, 2147483647, "TJKQNNqegtVjBNhqsmoJ481f5CGJNC462N"))),
+        (2223, "25th word",
+         "xpub6DAuuCUu2C2HSamAy4x3g95AcYvG4N1rshLoKXiogPK98PLbZ26h4VyjcWB6pv1JRzxffU54kDLWFEAatSJipyJRVDtpC546qH1y32E9YNZ",
+         ((0, 2, "TVV38ypCEuAZVcvbE3WFMgKcqdUxAzSnVr"),
+          (1, 0, "TSxn4FL88XjxWYMfVTDpKVpGoT8qGVgG2M"))),
+        (2222, "25th word",
+         "xpub6CMipAKUyymLvo8MjpHRgxxA6M7A4zmRYCzNppSwicXNpuTfuWJrZTUjg2VULEmNcdzEFkM2gDopSHdU3zKh3rFsaCGuLRMLv3v3Nce28kd",
+         ((0, 2, "TSp4ApzLKoZ3SdHCHT6nTL6WP4Nhxdnpds"),
+          (1, 0, "TE9ySHnuBE3z2sPAm3g7iGGkooLD6L7qiw"))),
+    )
+
+    def test_account_xpub_vectors_and_repeatability(self):
+        for coin, phrase, xpub, addresses in self.VECTORS:
+            with self.subTest(coin=coin, phrase=phrase):
+                wallet = HDWallet(cryptocurrency=Triangles, hd=BIP32HD, passphrase=phrase)
+                wallet.from_mnemonic(mnemonic=BIP39Mnemonic(mnemonic=MN12))
+                wallet.from_derivation(CustomDerivation(path=f"m/44'/{coin}'/0'"))
+                self.assertEqual(wallet.xpublic_key(), xpub)
+                # Calling for later indices then repeating earlier ones must
+                # not silently derive from the last address's child.
+                for change, index, expected in (*addresses, *reversed(addresses)):
+                    self.assertEqual(derive_account_address(xpub, index, change=change), expected)
+
+    def test_nonzero_account_requires_matching_account_number(self):
+        xpub = "xpub6CfWssXb4brAWgqeZvz6VUxkqzC3HPJXdLXwu3pnYhN5iArg8uBxo1ViWQRUMiYnQhsFdzfeyYiKx7moPDyY9jA67sDBvF5f9DXArQNhUDz"
+        self.assertEqual(derive_account_address(xpub, 0, account=1),
+                         "TV6ZBK4wa7t33QJqAVfnRBpPbWvypqMDxp")
+        with self.assertRaises(ValueError):
+            derive_account_address(xpub, 0)
+
+    def test_partial_derivation_fails_closed(self):
+        from unittest.mock import patch
+
+        # A BIP32 invalid-child event cannot return an intermediate address.
+        with patch.object(BIP32HD, "drive", return_value=None), self.assertRaises(ValueError):
+            derive_account_address(self.VECTORS[0][2], 0)
+
+    def test_rejects_invalid_path_arguments(self):
+        xpub = self.VECTORS[0][2]
+        for index in (-1, 2**31, True, "1", 1.0):
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                derive_account_address(xpub, index)
+        for change in (-1, 2, True, "0"):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                derive_account_address(xpub, 0, change=change)
+        for account in (-1, 2**31, True, "0", 1):
+            with self.subTest(account=account), self.assertRaises(ValueError):
+                derive_account_address(xpub, 0, account=account)
+
+    def test_rejects_wrong_key_scope_and_malformed_keys(self):
+        from base58 import b58decode_check, b58encode_check
+
+        xpub = self.VECTORS[0][2]
+        decoded = b58decode_check(xpub)
+        # Valid checksums on wrong metadata must still be rejected.
+        wrong_depth = b58encode_check(decoded[:4] + bytes([4]) + decoded[5:]).decode()
+        wrong_child = b58encode_check(decoded[:9] + bytes(4) + decoded[13:]).decode()
+        wrong_version = b58encode_check(bytes.fromhex("043587cf") + decoded[4:]).decode()
+        bad_point = b58encode_check(decoded[:45] + bytes([2]) + b"\xff" * 32).decode()
+        private_version = b58encode_check(bytes.fromhex("0488ade4") + decoded[4:45] + bytes(33)).decode()
+        corrupt = xpub[:-1] + ("2" if xpub[-1] == "1" else "1")
+        for invalid in (None, b"xpub", "", xpub + " ", xpub + "\n", corrupt,
+                        wrong_depth, wrong_child, wrong_version, bad_point, private_version):
+            with self.subTest(key_type=type(invalid).__name__), self.assertRaises(ValueError):
+                derive_account_address(invalid, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
