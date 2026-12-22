@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -114,7 +114,7 @@ jobs:
         run: |
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          composer --no-interaction --working-dir="$tmp" require --no-plugins --no-scripts --prefer-dist twig/twig:3.31.1
+          composer --no-interaction --working-dir="$tmp" require --no-plugins --no-scripts --prefer-dist twig/twig:3.32.1
           export TRI_TWIG_AUTOLOAD="$tmp/vendor/autoload.php"
           php php/tests/fossbilling-twig.php
           FOSSBILLING_ROOT="$PWD/fossbilling-source" FOSSBILLING_OLD_ROOT="$PWD/fossbilling-legacy" sh php/tests/fossbilling-adapter.sh

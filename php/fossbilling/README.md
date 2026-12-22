@@ -61,10 +61,12 @@ Currency rates are administrator-provided strings; no price feed is used.
 Never rely on TRI7's getreceivedbyaddress minconf for settlement.
 
 Test the generator with `php php/tests/fossbilling.php`. The Twig test uses
-Twig 3.31.1, the FOSSBilling adapter sandbox's permitted tags and a synthetic
+Twig 3.32.1 (the December 21, 2026 [security release](https://symfony.com/blog/twig-3-32-1-released)), the FOSSBilling adapter sandbox's permitted tags and a synthetic
 invoice array. Set `TRI_TWIG_AUTOLOAD` to the installed Twig autoloader and run
 `php php/tests/fossbilling-twig.php`. These tests are offline; they do not
-constitute an end-to-end FOSSBilling deployment test.
+constitute an end-to-end FOSSBilling deployment test. The CI pin only
+updates the disposable test dependency; keep the host's own Twig dependency
+patched independently before a staging retest or production use.
 
 Reviewed against FOSSBilling main commit
 [a58ba155](https://github.com/FOSSBilling/FOSSBilling/tree/a58ba155966c96fbcf0110348e143fdccb89c260):
