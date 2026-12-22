@@ -1,0 +1,67 @@
+name: Apple Silicon compatibility
+
+# Independent compatibility lane; do not make this a required merge gate.
+on:
+  push:
+    branches: [ci/apple-silicon-compatibility, main]
+    paths:
+      - '.github/workflows/apple-silicon.yml'
+      - 'ens-runtime/**'
+      - 'wallet/**'
+      - 'python/**'
+      - 'php/**'
+      - '**.js'
+      - '**.mjs'
+      - '**.cjs'
+      - 'package.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sdk-macos-arm64:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Require native Apple Silicon
+        run: test "$(uname -m)" = arm64
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          architecture: arm64
+      - name: Native JavaScript SDK unit tests
+        run: |
+          node -e "if (process.platform !== 'darwin' || process.arch !== 'arm64') process.exit(1)"
+          npm test
+      - name: Build ENS runtime
+        run: |
+          npm ci --prefix ens-runtime --ignore-scripts --no-audit --no-fund
+          node ens-runtime/build.mjs ens-stage
+      - name: Wallet preview unit tests
+        run: |
+          npm ci --prefix wallet --ignore-scripts --no-audit --no-fund
+          npm test --prefix wallet
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - name: Native Python SDK unit tests
+        run: |
+          python -c "import platform; assert platform.system() == 'Darwin' and platform.machine() == 'arm64'"
+          python -m pip install -r python/requirements.txt
+          python -m unittest discover -s python -v
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.4'
+          coverage: none
+      - name: PHP SDK offline tests
+        run: |
+          php -v
+          find php -name "*.php" -print0 | xargs -0 -n1 php -l
+          php php/tests/test.php
+          node php/tests/blocks.cjs
+          php php/tests/fossbilling.php
