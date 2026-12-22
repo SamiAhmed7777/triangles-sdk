@@ -57,7 +57,7 @@ test('recheck reads candidate file', () => {
     assert.equal(JSON.parse(r.stdout).candidate.name, 'example.eth');
 });
 
-test('clears child environment except TRI_ENS_RPC_URL', () => {
+test('clears inherited child environment except TRI_ENS_RPC_URL', () => {
     const envFile = path.join(dir, 'envkeys.json');
     const bridge = fakeBridge('env.mjs', `
         const fs = await import('node:fs');
@@ -68,7 +68,14 @@ test('clears child environment except TRI_ENS_RPC_URL', () => {
         });`);
     const r = runCli(['example.eth'], { SECRET_WALLET: 'x', HOME: '/root' }, bridge);
     assert.equal(r.status, 0);
-    assert.deepEqual(JSON.parse(readFileSync(envFile, 'utf8')), ['TRI_ENS_RPC_URL']);
+    const keys = JSON.parse(readFileSync(envFile, 'utf8'));
+    // CoreFoundation may add this system-owned locale variable at process
+    // startup on macOS, even when spawn receives an explicit allowlist.
+    // Permit only that exact name on Darwin; all inherited keys are rejected.
+    const allowedKeys = process.platform === 'darwin'
+        ? keys.filter(key => key !== '__CF_USER_TEXT_ENCODING')
+        : keys;
+    assert.deepEqual(allowedKeys, ['TRI_ENS_RPC_URL']);
 });
 
 test('kills a hung bridge at the deadline', () => {
