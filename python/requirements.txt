@@ -1,1 +1,1 @@
-hdwallet==3.7.1
+hdwallet==3.8.0
