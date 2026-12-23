@@ -96,6 +96,7 @@ jobs:
           node-version: '24'
       - run: find php -name "*.php" -print0 | xargs -0 -n1 php -l
       - run: php php/tests/test.php
+      - run: php php/tests/invoice-integrity.php
       - run: node php/tests/blocks.cjs
       - run: php php/tests/fossbilling.php
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
