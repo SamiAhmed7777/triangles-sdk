@@ -62,6 +62,39 @@ switch ($argv[1]) {
             && $rows[0]->amount === '13.500000', 'Unexpected browser invoice');
         $buyer = wc_get_order($rows[0]->order_id);
         ensure_tri($buyer->has_status('on-hold') && !$buyer->is_paid(), 'Browser order must await payment');
+
+        // A corrupt stored reservation must not produce a different payable
+        // invoice or get reused. Restore only the disposable fixture row.
+        $gateway = WC()->payment_gateways()->payment_gateways()['triangles'];
+        foreach ([
+            ['amount', '13.499999'],
+            ['rate', 'not-a-rate'],
+            ['address', substr($addresses[0], 0, -1) . '7'],
+        ] as [$field, $value]) {
+            $original = $rows[0]->$field;
+            try {
+                ensure_tri($wpdb->update($table, [$field => $value], ['order_id' => $buyer->get_id()]) === 1,
+                    'Expected a changed fixture row');
+                ensure_tri($gateway->process_payment($buyer->get_id())['result'] === 'failure',
+                    'Corrupt reservation accepted');
+                foreach ([false, true] as $plain) {
+                    ob_start();
+                    \Triangles\Merchant\instructions($buyer, $plain);
+                    $message = ob_get_clean();
+                    ensure_tri(str_contains($message, 'TRI invoice unavailable')
+                        && !str_contains($message, $addresses[0]) && !str_contains($message, 'Triangles:')
+                        && !str_contains($message, 'Send '), 'Corrupt payment instructions escaped');
+                }
+                ensure_tri(wc_get_order($buyer->get_id())->has_status('on-hold')
+                    && !wc_get_order($buyer->get_id())->is_paid()
+                    && (int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === 1,
+                    'Corrupt reservation must stay reserved and unpaid');
+            } finally {
+                ensure_tri($wpdb->update($table, [$field => $original], ['order_id' => $buyer->get_id()]) !== false,
+                    'Could not restore fixture row');
+            }
+        }
+        ensure_tri(\Triangles\Merchant\matches_order(invoice($buyer), $buyer), 'Restored row must be valid');
         $ids = [];
         for ($i = 0; $i < 8; $i++) {
             $order = wc_create_order();
@@ -102,6 +135,7 @@ switch ($argv[1]) {
         sort($addresses);
         ensure_tri($used === $addresses, 'Missing, duplicate or unexpected address');
         echo "Six unique reservations, three unassigned orders, no payment recorded.\n";
+        echo "Three corrupt stored invoice rows rejected; original quote restored.\n";
         break;
 
     default:

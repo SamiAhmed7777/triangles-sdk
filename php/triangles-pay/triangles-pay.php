@@ -56,8 +56,28 @@ function invoice($order) {
     ));
 }
 
+// Stored reservations are immutable quotes. Reject malformed/inconsistent
+// rows before checkout or any customer payment text, without recycling them.
+function valid_invoice($row): bool {
+    if (!is_object($row)) {
+        return false;
+    }
+    foreach (['address', 'currency', 'total', 'rate', 'amount'] as $field) {
+        if (!isset($row->$field) || !is_string($row->$field) || $row->$field === '') {
+            return false;
+        }
+    }
+    try {
+        return Payments::validAddress($row->address)
+            && Payments::quote($row->total, $row->rate) === $row->amount;
+    } catch (\InvalidArgumentException $error) {
+        return false;
+    }
+}
+
 function matches_order($row, $order): bool {
-    return $row && $row->currency === $order->get_currency() && $row->total === (string)$order->get_total('edit');
+    return valid_invoice($row) && $row->currency === $order->get_currency()
+        && $row->total === (string)$order->get_total('edit');
 }
 
 function instructions($order, $plain = false) {
@@ -95,6 +115,10 @@ add_action('woocommerce_email_before_order_table', static function ($order, $adm
 }, 10, 3);
 add_action('woocommerce_admin_order_data_after_billing_address', static function ($order) {
     if ($order->get_payment_method() === 'triangles' && ($row = invoice($order))) {
+        if (!valid_invoice($row)) {
+            echo '<p>' . esc_html('TRI invoice record invalid. Reconcile manually before fulfillment.') . '</p>';
+            return;
+        }
         echo '<p>' . esc_html("Check {$row->amount} TRI at {$row->address}. Original total {$row->total} {$row->currency}, rate {$row->rate} TRI per unit. Verify confirmations in your wallet before fulfillment.") . '</p>';
     }
 });
