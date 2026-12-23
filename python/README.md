@@ -1,9 +1,11 @@
 # TRI receiving addresses in Python
 
-This optional adapter supplies a mainnet Triangles network definition to
-[python-hdwallet](https://github.com/hdwallet-io/python-hdwallet/tree/v3.7.1).
-Pass the class directly to the library. It does not register a global coin,
-contact a node, check balances, verify payments or sign transactions.
+This optional adapter uses the official mainnet Triangles definition in
+[python-hdwallet v3.8.0](https://github.com/hdwallet-io/python-hdwallet/tree/v3.8.0),
+pinned in `requirements.txt`. The existing `from triangles import Triangles`
+and `from triangles import Mainnet` imports still work: they re-export the
+upstream classes directly. The SDK does not mutate the registry, contact a
+node, check balances, verify payments or sign transactions.
 
 From this directory in a fresh virtual environment, run the offline checks
 after installing the dependency.
@@ -66,5 +68,18 @@ Current wallets use `m/44'/2223'/0'/0/i` as defined in [TRI7 seed.rs](https://gi
 The tests also select `2222` explicitly for older TRI fixtures. They check
 indices 0 and 1 with an empty passphrase and index 2 with the public test
 passphrase on each path against [TRI7 wallet tests](https://github.com/SamiAhmed7777/tri7/blob/a6ded112c40c6cb2d11d0384ef2803b304f8c3f4/src/wallet.rs).
-There is no automatic path detection. Keep real recovery phrases out of
-these examples and tests.
+For legacy recovery with a public fixture, select the old coin type explicitly
+using `HDWallet(cryptocurrency=Triangles, hd=BIP32HD)` and
+`BIP44Derivation(coin_type=2222, address=index)`, as in the regression tests.
+The native default remains 2223; there is no automatic path detection or
+fallback. Keep real recovery phrases out of these examples and tests.
+
+The upstream signed-message prefix is `\x1aTriangles Signed Message:\n`.
+The leading byte is CompactSize encoding of the 26-byte magic, not part of
+the magic itself. This matches Classic's
+[strMessageMagic](https://github.com/SamiAhmed7777/triangles_v5/blob/07c7492c41f62ce4b8f7609b77759a0653bd97c8/src/main.cpp#L446)
+and [RPC serialization](https://github.com/SamiAhmed7777/triangles_v5/blob/07c7492c41f62ce4b8f7609b77759a0653bd97c8/src/rpcwallet.cpp#L472-L475),
+and TRI7's [message_hash](https://github.com/SamiAhmed7777/tri7/blob/763850e02c79f1da9a08562123df568fa0a7b46b/src/gui/state.rs#L1831-L1841).
+Do not length-prefix the already serialized prefix again. The regression
+test checks the prefix bytes and public message hash fixtures; the SDK
+does not implement signing or claim native signature interoperability.
