@@ -1,5 +1,6 @@
 """Cross-check only the public BIP39 fixture used by TRI7 wallet::seed_tests."""
 
+import hashlib
 import unittest
 
 from hdwallet import HDWallet
@@ -7,12 +8,51 @@ from hdwallet.derivations import BIP44Derivation, CustomDerivation
 from hdwallet.hds import BIP32HD
 from hdwallet.mnemonics import BIP39Mnemonic
 
-from triangles import Triangles, derive_account_address
+from triangles import Mainnet, Triangles, derive_account_address
 
 MN12 = "abandon " * 11 + "about"
 
 
 class TrianglesTests(unittest.TestCase):
+    def test_native_registry_and_compatibility_imports(self):
+        from hdwallet.cryptocurrencies import CRYPTOCURRENCIES
+        from hdwallet.cryptocurrencies.triangles import (
+            Mainnet as NativeMainnet, Triangles as NativeTriangles,
+        )
+
+        self.assertIs(Triangles, NativeTriangles)
+        self.assertIs(Mainnet, NativeMainnet)
+        self.assertIs(CRYPTOCURRENCIES.cryptocurrency("Triangles"), Triangles)
+        self.assertIs(Triangles.DEFAULT_NETWORK, Mainnet)
+        self.assertEqual(Triangles.COIN_TYPE, 2223)
+        self.assertEqual(Triangles.DEFAULT_PATH, "m/44'/2223'/0'/0/0")
+        self.assertEqual(Mainnet.PUBLIC_KEY_ADDRESS_PREFIX, 65)
+        self.assertEqual(Mainnet.SCRIPT_ADDRESS_PREFIX, 28)
+        self.assertEqual(Mainnet.WIF_PREFIX, 193)
+        self.assertEqual(Mainnet.XPUBLIC_KEY_VERSIONS.P2PKH, 0x0488B21E)
+        self.assertEqual(Mainnet.XPRIVATE_KEY_VERSIONS.P2PKH, 0x0488ADE4)
+
+    def test_signed_message_prefix_matches_native_wallet_serialization(self):
+        # Classic strMessageMagic (main.cpp), serialized via CDataStream
+        # (rpcwallet.cpp), and TRI7 message_hash (src/gui/state.rs) both
+        # encode the 26-byte magic with its CompactSize length exactly once.
+        magic = b"Triangles Signed Message:\n"
+        prefix = Mainnet.MESSAGE_PREFIX.encode("ascii")
+        self.assertEqual(prefix, bytes([len(magic)]) + magic)
+        # Public message from TRI7's message_sign_roundtrip_and_tamper_detection.
+        # Fixed dSHA256 of CompactSize(magic) || magic ||
+        # CompactSize(message) || message; no signing or private key.
+        for message, encoded_length, expected in (
+            (b"tri7 test message", b"\x11",
+             "df778b09469abd34d543dfbca6707959870fd95d2647858f5831120188ba8132"),
+            (b"x" * 253, b"\xfd\xfd\x00",
+             "a017c46153595bbdfe28f11c7437136ad2cc38d084beec35779e70930b3a63b9"),
+        ):
+            with self.subTest(length=len(message)):
+                preimage = prefix + encoded_length + message
+                digest = hashlib.sha256(hashlib.sha256(preimage).digest()).hexdigest()
+                self.assertEqual(digest, expected)
+
     def test_receiving_addresses(self):
         for coin, index, phrase, expected in (
             (2223, 0, "", "TWrw4PfBWQkanfBfEVrAhLkhjyJaMQLNE6"),
