@@ -103,6 +103,43 @@ switch ($argv[1]) {
             $order->save();
             $ids[] = $order->get_id();
         }
+        // WP options can contain serialized non-string values. In particular,
+        // PHP would ordinarily coerce true to "1" when passing a rate to
+        // Payments::quote, or throw a TypeError for an array. Neither is a
+        // valid merchant-configured decimal. Do not allocate a new address.
+        $settings = get_option('woocommerce_triangles_settings');
+        foreach ([
+            ['rate', true], ['rate', 1], ['rate', 1.5], ['rate', ['3']],
+            ['rate', null], ['rate', 'not-a-rate'], ['rate', '0'],
+            ['rate', '2222222.000001'], ['addresses', [$addresses[1]]],
+            ['addresses', true],
+        ] as [$field, $value]) {
+            try {
+                $malformed = $settings;
+                $malformed[$field] = $value;
+                ensure_tri(update_option('woocommerce_triangles_settings', $malformed),
+                    'Expected changed stored gateway settings');
+                $candidate = new \Triangles\Merchant\Gateway();
+                ensure_tri(!$candidate->is_available(), 'Malformed settings offered checkout: ' . $field);
+                ensure_tri($candidate->process_payment($ids[0])['result'] === 'failure',
+                    'Malformed settings accepted payment request: ' . $field);
+                $pending = wc_get_order($ids[0]);
+                ensure_tri($pending->has_status('pending') && !$pending->is_paid() && !invoice($pending)
+                    && (int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === 1,
+                    'Malformed settings consumed an address or changed order status');
+                // The existing frozen invoice is still usable despite an
+                // invalid *new* rate or pool; never reprice it on retry.
+                ensure_tri($candidate->process_payment($buyer->get_id())['result'] === 'success'
+                    && invoice($buyer)->amount === '13.500000'
+                    && invoice($buyer)->address === $addresses[0],
+                    'Malformed settings changed existing invoice');
+            } finally {
+                ensure_tri(update_option('woocommerce_triangles_settings', $settings),
+                    'Could not restore gateway settings');
+                wc_clear_notices();
+            }
+        }
+        ensure_tri((new \Triangles\Merchant\Gateway())->is_available(), 'Restored settings must allow checkout');
         echo json_encode($ids);
         break;
 
@@ -136,6 +173,7 @@ switch ($argv[1]) {
         ensure_tri($used === $addresses, 'Missing, duplicate or unexpected address');
         echo "Six unique reservations, three unassigned orders, no payment recorded.\n";
         echo "Three corrupt stored invoice rows rejected; original quote restored.\n";
+        echo "Ten malformed gateway settings rejected; frozen invoice preserved.\n";
         break;
 
     default:
