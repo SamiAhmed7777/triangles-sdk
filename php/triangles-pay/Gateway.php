@@ -41,9 +41,24 @@ final class Gateway extends \WC_Payment_Gateway {
         return $value;
     }
 
+    private function configured_rate(): string {
+        $rate = $this->get_option('rate');
+        // Stored option values are not necessarily strings (e.g. a corrupt
+        // serialized option). Never let weak PHP coercion choose a price.
+        if (!is_string($rate)) {
+            throw new \InvalidArgumentException('Invalid stored TRI rate.');
+        }
+        Payments::quote('1', $rate);
+        return $rate;
+    }
+
     private function unused(): array {
         global $wpdb;
-        $pool = explode("\n", $this->validate_addresses_field('addresses', $this->get_option('addresses')));
+        $addresses = $this->get_option('addresses');
+        if (!is_string($addresses)) {
+            throw new \InvalidArgumentException('Invalid stored TRI address pool.');
+        }
+        $pool = explode("\n", $this->validate_addresses_field('addresses', $addresses));
         if (!$pool[0]) {
             return [];
         }
@@ -66,7 +81,7 @@ final class Gateway extends \WC_Payment_Gateway {
             return false;
         }
         try {
-            Payments::quote('1', $this->get_option('rate'));
+            $this->configured_rate();
             return (bool)$this->unused();
         } catch (\Exception $error) {
             return false;
@@ -85,7 +100,7 @@ final class Gateway extends \WC_Payment_Gateway {
             return $row;
         }
         $total = (string)$order->get_total('edit');
-        $rate = $this->get_option('rate');
+        $rate = $this->configured_rate();
         $amount = Payments::quote($total, $rate);
         foreach ($this->unused() as $address) {
             // Unique address and order indexes arbitrate simultaneous checkouts.

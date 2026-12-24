@@ -17,4 +17,5 @@ Staging preview for a single WordPress site with WooCommerce and 64-bit PHP 8.1 
 - Back up the invoice table with orders. Deactivating or removing the plugin leaves invoice history in place. After restoring an older database, replace the entire unused pool with fresh addresses before resuming. Never allow a cloned site to reuse the same pool.
 - Changing an order total after checkout invalidates the displayed instructions. Contact the buyer and reconcile the original invoice first. Previously sent emails cannot be recalled.
 - Malformed addresses or stored quotes inconsistent with the original total and rate block checkout retries and current payment instructions without freeing the address. Reconcile the original reservation manually; this check detects inconsistent data, not malicious changes to otherwise valid database rows.
+- Malformed stored rate or address-pool settings block new reservations rather than coercing a non-text rate into a price. An existing valid frozen invoice retains its original amount and address.
 - Test with your actual theme, checkout, emails, MySQL or MariaDB and wallet before live use. No funds were transferred in automated testing.
