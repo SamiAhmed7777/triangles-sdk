@@ -246,8 +246,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          repository: SamiAhmed7777/bip_utils
-          ref: 06f688b6112d663e79ad71f31d40f7687299bc3c
+          repository: ebellocchia/bip_utils
+          ref: 88ef2bf8993a6488accb7788580f4af227214e2e
           path: bip-utils-source
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
