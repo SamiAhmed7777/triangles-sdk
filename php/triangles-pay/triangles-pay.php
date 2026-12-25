@@ -119,6 +119,11 @@ add_action('woocommerce_admin_order_data_after_billing_address', static function
             echo '<p>' . esc_html('TRI invoice record invalid. Reconcile manually before fulfillment.') . '</p>';
             return;
         }
+        if (!matches_order($row, $order)) {
+            echo '<p><strong>' . esc_html('This order changed after the TRI invoice was issued. Reconcile the original invoice before fulfillment.') . '</strong></p>';
+            echo '<p>' . esc_html("Current total {$order->get_total('edit')} {$order->get_currency()}. Historical invoice: {$row->amount} TRI at {$row->address}; original total {$row->total} {$row->currency}, rate {$row->rate} TRI per unit. Do not use this historical invoice as a new payment instruction.") . '</p>';
+            return;
+        }
         echo '<p>' . esc_html("Check {$row->amount} TRI at {$row->address}. Original total {$row->total} {$row->currency}, rate {$row->rate} TRI per unit. Verify confirmations in your wallet before fulfillment.") . '</p>';
     }
 });

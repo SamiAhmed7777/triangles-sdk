@@ -52,6 +52,39 @@ check_tri($pay($c)==='failure' && $pay($b)==='failure', 'Cancelled address retai
 $a->set_total('22');
 $a->save();
 check_tri($pay($a)==='failure','Changed total');
+$historic = (array)invoice($a);
+$invoice_count = $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}tri_invoices");
+$merchant_panel = static function ($order) {
+    ob_start();
+    do_action('woocommerce_admin_order_data_after_billing_address', $order);
+    return ob_get_clean();
+};
+$buyer_panel = static function ($order) {
+    ob_start();
+    instructions($order);
+    return ob_get_clean();
+};
+$warning = 'This order changed after the TRI invoice was issued.';
+$admin = $merchant_panel($a);
+check_tri(str_contains($admin, $warning) && str_contains($admin, 'Historical invoice:')
+    && str_contains($admin, '30.850000 TRI') && str_contains($admin, $one)
+    && str_contains($admin, 'Current total '.$a->get_total('edit').' '.$a->get_currency())
+    && !str_contains($admin, 'Check 30.850000 TRI'), 'Merchant total mismatch warning');
+check_tri(str_contains($buyer_panel($a), 'TRI invoice unavailable'), 'Buyer mismatch unchanged');
+$a->set_total($historic['total']);
+$original_currency = $a->get_currency();
+$a->set_currency($original_currency === 'EUR' ? 'USD' : 'EUR');
+$a->save();
+$admin = $merchant_panel($a);
+check_tri(str_contains($admin, $warning) && str_contains($admin, 'Historical invoice:')
+    && str_contains($admin, 'Current total '.$historic['total'].' '.$a->get_currency())
+    && !str_contains($admin, 'Check 30.850000 TRI'), 'Merchant currency mismatch warning');
+$a->set_currency($original_currency);
+$a->save();
+check_tri(str_contains($merchant_panel($a), 'Check 30.850000 TRI')
+    && !str_contains($merchant_panel($a), $warning), 'Normal merchant instructions restored');
+check_tri((array)invoice($a)===$historic && $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->prefix}tri_invoices")===$invoice_count
+    && $a->has_status('on-hold') && !$a->is_paid(), 'Warning must not change invoice, reservation, or payment status');
 $a->update_status('processing');
 ob_start();
 instructions($a);
