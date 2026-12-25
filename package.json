@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./payments.js",
-    "./ens": "./ens.js"
+    "./ens": "./ens.js",
+    "./market": "./market.js"
   },
   "scripts": {
     "test": "node --test"
