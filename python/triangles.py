@@ -50,3 +50,35 @@ def derive_account_address(account_xpub: str, index: int, *, change: int = 0, ac
     except (Error, ValueError, OverflowError):
         # Never return a partial result or include the supplied xpub in errors.
         raise ValueError("Invalid account xpub or child derivation") from None
+
+
+def derive_receiving_address_range(
+    account_xpub: str, start: int, count: int, *,
+    known_index: int, known_address: str, account: int = 0,
+) -> list[str]:
+    """Preview up to 100 external-branch addresses after an independent check.
+
+    The known address must be from the source wallet at the given receiving
+    index, outside the requested range. BIP32 cannot attest coin type; this
+    checks agreement with the caller's trusted address, not freshness or
+    wallet discovery. No address is reserved, imported, or marked used.
+    """
+    if (type(start) is not int or type(count) is not int
+            or not 0 <= start < 2**31 or not 1 <= count <= 100
+            or start + count > 2**31):
+        raise ValueError("Expected 1 to 100 non-hardened receiving indices")
+    if (type(known_index) is not int or not 0 <= known_index < 2**31
+            or start <= known_index < start + count):
+        raise ValueError("Expected a known receiving index outside the requested range")
+    if not isinstance(known_address, str) or len(known_address) != 34:
+        raise ValueError("Expected a known TRI receiving address")
+    if derive_account_address(account_xpub, known_index, account=account) != known_address:
+        raise ValueError("Known receiving address does not match account xpub")
+
+    # Each child starts at the same account xpub. Return only the complete
+    # range, and reject a repeated address rather than offering a partial pool.
+    addresses = [derive_account_address(account_xpub, index, account=account)
+                 for index in range(start, start + count)]
+    if len(set(addresses)) != count or known_address in addresses:
+        raise ValueError("Duplicate receiving address in derived range")
+    return addresses

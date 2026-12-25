@@ -57,6 +57,36 @@ continuing the prior derivation. This is an offline address inspector, not
 address reservation, gap-limit tracking, wallet import, balance monitoring or
 automatic payment verification. It does not change the WooCommerce pool.
 
+## Preview an address range with a source-wallet cross-check
+
+`derive_receiving_address_range` returns a complete list of 1–100
+consecutive external (receiving) addresses. Supply an independently verified
+receiving address and its index from the same source wallet. That index must
+be outside the requested range, so the known address is not offered for
+reuse. A wrong account, mismatch, invalid index or failed child derivation
+raises `ValueError` without returning a partial list.
+
+```python
+from triangles import derive_receiving_address_range
+
+# Same PUBLIC account_xpub fixture as above; never use these for funds.
+addresses = derive_receiving_address_range(
+    account_xpub, start=1, count=2,
+    known_index=0, known_address="TWrw4PfBWQkanfBfEVrAhLkhjyJaMQLNE6",
+)
+assert addresses[0] == "TBJZfB8YUHdo1iXSa1TRtoycL8rHAmiUPk"
+```
+
+The checked address confirms agreement with the supplied xpub, not whether
+it came from current 2223 or legacy 2222. Identify the intended path in the
+source wallet first. This is a **preview**, not an address allocator. Before
+using addresses in a merchant pool, independently confirm the source wallet
+can track and recover every address (including its discovery/gap limit),
+that none were previously issued or used, and that no other store receives
+the same addresses. The function does not advance wallet counters, query
+the chain, or verify payments. Keep real xpubs private and use a trusted
+offline environment.
+
 ## Compatibility
 
 The adapter targets compressed P2PKH receiving addresses. Address and WIF

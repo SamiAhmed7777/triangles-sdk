@@ -8,7 +8,7 @@ from hdwallet.derivations import BIP44Derivation, CustomDerivation
 from hdwallet.hds import BIP32HD
 from hdwallet.mnemonics import BIP39Mnemonic
 
-from triangles import Mainnet, Triangles, derive_account_address
+from triangles import Mainnet, Triangles, derive_account_address, derive_receiving_address_range
 
 MN12 = "abandon " * 11 + "about"
 
@@ -127,6 +127,70 @@ class AccountPublicKeyTests(unittest.TestCase):
                          "TV6ZBK4wa7t33QJqAVfnRBpPbWvypqMDxp")
         with self.assertRaises(ValueError):
             derive_account_address(xpub, 0)
+
+    def test_receiving_range_matches_public_recovery_fixtures(self):
+        for coin, phrase, xpub, vectors in self.VECTORS:
+            with self.subTest(coin=coin, phrase=phrase):
+                anchor = 2 if phrase else 0
+                known = next(address for branch, index, address in vectors
+                             if branch == 0 and index == anchor)
+                start = 3 if phrase else 1
+                # Compare every child with a fresh seed-derived wallet using
+                # only the published mnemonic, not the helper under test.
+                expected = []
+                for index in range(start, start + 3):
+                    wallet = HDWallet(cryptocurrency=Triangles, hd=BIP32HD, passphrase=phrase)
+                    wallet.from_mnemonic(mnemonic=BIP39Mnemonic(mnemonic=MN12))
+                    wallet.from_derivation(BIP44Derivation(coin_type=coin, address=index))
+                    expected.append(wallet.address())
+                kwargs = dict(known_index=anchor, known_address=known)
+                self.assertEqual(derive_receiving_address_range(xpub, start, 3, **kwargs), expected)
+                self.assertEqual(derive_receiving_address_range(xpub, start, 3, **kwargs), expected)
+                self.assertEqual(len(set(expected)), 3)
+                self.assertNotIn(known, expected)
+                if not phrase:
+                    last = next(address for branch, index, address in vectors
+                                if branch == 0 and index == 2**31 - 1)
+                    self.assertEqual(derive_receiving_address_range(xpub, 2**31 - 1, 1, **kwargs), [last])
+
+    def test_receiving_range_rejects_wrong_anchor_and_invalid_bounds(self):
+        xpub, known = self.VECTORS[0][2], self.VECTORS[0][3][0][2]
+        options = dict(known_index=0, known_address=known)
+        for start, count in ((-1, 1), (True, 1), ("1", 1), (1, True),
+                             (1, 0), (1, 101), (1, 1.0), (2**31, 1), (2**31-1, 2), (0, 1)):
+            with self.subTest(start=start, count=count), self.assertRaises(ValueError):
+                derive_receiving_address_range(xpub, start, count, **options)
+        for anchor in (-1, True, "0", 2**31, 1):
+            with self.subTest(anchor=anchor), self.assertRaises(ValueError):
+                derive_receiving_address_range(xpub, 1, 2, known_index=anchor, known_address=known)
+        for address in (None, b"T", "T", known.lower(), self.VECTORS[1][3][0][2]):
+            with self.subTest(address=address), self.assertRaises(ValueError):
+                derive_receiving_address_range(xpub, 1, 2, known_index=0, known_address=address)
+        with self.assertRaises(ValueError):
+            derive_receiving_address_range(xpub, 1, 2, account=1, **options)
+
+    def test_receiving_range_rejects_partial_or_duplicate_results(self):
+        from unittest.mock import patch
+
+        xpub, known = self.VECTORS[0][2], self.VECTORS[0][3][0][2]
+        child = self.VECTORS[0][3][1][2]
+        for values in ([known, child, ValueError("invalid child")],
+                       [known, child, child], [known, known, child]):
+            with patch("triangles.derive_account_address", side_effect=values), self.assertRaises(ValueError):
+                derive_receiving_address_range(xpub, 1, 2, known_index=0, known_address=known)
+
+    def test_receiving_range_nonzero_account_and_count_limit(self):
+        xpub = "xpub6CfWssXb4brAWgqeZvz6VUxkqzC3HPJXdLXwu3pnYhN5iArg8uBxo1ViWQRUMiYnQhsFdzfeyYiKx7moPDyY9jA67sDBvF5f9DXArQNhUDz"
+        known = "TV6ZBK4wa7t33QJqAVfnRBpPbWvypqMDxp"
+        addresses = derive_receiving_address_range(xpub, 1, 100, account=1,
+                                                    known_index=0, known_address=known)
+        self.assertEqual(len(set(addresses)), 100)
+        self.assertNotIn(known, addresses)
+        for index in (1, 100):
+            wallet = HDWallet(cryptocurrency=Triangles, hd=BIP32HD)
+            wallet.from_mnemonic(mnemonic=BIP39Mnemonic(mnemonic=MN12))
+            wallet.from_derivation(BIP44Derivation(coin_type=2223, account=1, address=index))
+            self.assertEqual(addresses[index - 1], wallet.address())
 
     def test_partial_derivation_fails_closed(self):
         from unittest.mock import patch
