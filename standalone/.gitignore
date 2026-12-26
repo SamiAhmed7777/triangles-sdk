@@ -1,0 +1,4 @@
+triangles-pay-demo/
+*.demo.sqlite
+*.demo.sqlite-*
+__pycache__/
