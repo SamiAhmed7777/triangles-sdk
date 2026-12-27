@@ -33,6 +33,53 @@ $addresses = [
     'TVV38ypCEuAZVcvbE3WFMgKcqdUxAzSnVr', 'TDrHzzu8pwHh1i4p2UwCFcQi3ktsBXpDDy',
     'TTnL9domAvoj5jbEdFdWegx3J9GpguXeKs', 'TSp4ApzLKoZ3SdHCHT6nTL6WP4Nhxdnpds',
 ];
+// Further public recovery-fixture addresses (python/test_triangles.py).
+// Never use these publicly known test keys for a real payment.
+$retry_address = 'TVYLJoWneynVd1KHepKdLD6CQuhpjtaV4x';
+$fault_addresses = ['TJKQNNqegtVjBNhqsmoJ481f5CGJNC462N', 'TV6ZBK4wa7t33QJqAVfnRBpPbWvypqMDxp'];
+
+function new_pending_tri_order(): int {
+    $order = wc_create_order();
+    $order->set_payment_method('triangles');
+    $order->set_total('4.50');
+    $order->save();
+    return $order->get_id();
+}
+
+// Inject a real MariaDB statement error in exactly one reservation query.
+// The missing table is never created; the disposable invoice table and
+// database connection are left intact. No core or gateway test hook needed.
+function reservation_fault(string $table, string $phase, int $id): string {
+    global $wpdb;
+    $missing = $table . '_fixture_missing';
+    ensure_tri(!$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($missing)))
+        && !$wpdb->last_error, 'Expected absent fault table');
+    $fired = false;
+    $insert_seen = false;
+    $filter = static function (string $sql) use ($table, $missing, $phase, &$fired, &$insert_seen): string {
+        $read = str_starts_with($sql, "SELECT * FROM $table WHERE order_id = ");
+        $write = str_starts_with($sql, "INSERT INTO `$table` ");
+        $fail = !$fired && (($phase === 'lookup' && $read)
+            || ($phase === 'insert' && $write) || ($phase === 'readback' && $read && $insert_seen));
+        $insert_seen = $insert_seen || $write;
+        if ($fail) {
+            $fired = true;
+            return str_replace($table, $missing, $sql);
+        }
+        return $sql;
+    };
+    $prior = $wpdb->suppress_errors(true);
+    add_filter('query', $filter);
+    try {
+        $result = (new \Triangles\Merchant\Gateway())->process_payment($id)['result'];
+        ensure_tri($fired, "Reservation fault was not exercised: $phase");
+        return $result;
+    } finally {
+        remove_filter('query', $filter);
+        $wpdb->suppress_errors($prior);
+        wc_clear_notices();
+    }
+}
 
 switch ($argv[1]) {
     case 'prepare':
@@ -174,6 +221,114 @@ switch ($argv[1]) {
         echo "Six unique reservations, three unassigned orders, no payment recorded.\n";
         echo "Three corrupt stored invoice rows rejected; original quote restored.\n";
         echo "Ten malformed gateway settings rejected; frozen invoice preserved.\n";
+        break;
+
+    case 'prepare-retry':
+        ensure_tri((int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === 6 && !$wpdb->last_error,
+            'Run the disposable checkout and distinct-order test first');
+        $settings = get_option('woocommerce_triangles_settings');
+        $settings['addresses'] = implode("\n", [...$addresses, $retry_address]);
+        ensure_tri(update_option('woocommerce_triangles_settings', $settings), 'Add one unused fixture address');
+        echo json_encode(new_pending_tri_order());
+        break;
+
+    case 'paused-worker':
+        // Pause after the initial order lookup, just before the available
+        // address SELECT. A second PHP process must finish the same order
+        // and consume the final unused address before this process resumes.
+        $gateway = WC()->payment_gateways()->payment_gateways()['triangles'];
+        $paused = false;
+        $pause = static function (string $sql) use ($table, &$paused): string {
+            if (!$paused && str_starts_with($sql, "SELECT address FROM $table WHERE address IN (")) {
+                $paused = true;
+                echo "paused\n";
+                fflush(STDOUT);
+                ensure_tri(fgets(STDIN) === "resume\n", 'Paused worker cancelled');
+            }
+            return $sql;
+        };
+        add_filter('query', $pause);
+        try {
+            $result = $gateway->process_payment((int)$argv[2])['result'];
+            ensure_tri($paused, 'Worker did not reach the unused-pool query');
+            echo $result;
+        } finally {
+            remove_filter('query', $pause);
+        }
+        break;
+
+    case 'pay':
+        $gateway = WC()->payment_gateways()->payment_gateways()['triangles'];
+        echo $gateway->process_payment((int)$argv[2])['result'];
+        break;
+
+    case 'verify-retry':
+        $gateway = WC()->payment_gateways()->payment_gateways()['triangles'];
+        $order = wc_get_order((int)$argv[2]);
+        $row = invoice($order);
+        ensure_tri($row && $row->address === $retry_address && $row->amount === '13.500000'
+            && $order->has_status('on-hold') && !$order->is_paid()
+            && (int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === 7 && !$wpdb->last_error,
+            'Same-order race must produce exactly one frozen unpaid reservation');
+        ensure_tri($gateway->process_payment($order->get_id())['result'] === 'success',
+            'A later retry must succeed with the exhausted pool');
+        ensure_tri((array)invoice($order) === (array)$row
+            && (int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === 7 && !$wpdb->last_error,
+            'Later retry must preserve the one reservation');
+        echo "Same-order race and exhausted-pool retry preserved one unpaid reservation.\n";
+        break;
+
+    case 'database-faults':
+        // Load the registered gateway class; construct fresh instances after
+        // changing the stored settings within this process.
+        WC()->payment_gateways()->payment_gateways();
+        ensure_tri((int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === 7 && !$wpdb->last_error,
+            'Run the same-order fixture first');
+        $settings = get_option('woocommerce_triangles_settings');
+        $active = $settings;
+        $active['addresses'] .= "\n" . $fault_addresses[0];
+        ensure_tri(update_option('woocommerce_triangles_settings', $active), 'Add one fault fixture address');
+        try {
+            $id = new_pending_tri_order();
+            foreach (['lookup', 'insert'] as $phase) {
+                ensure_tri(reservation_fault($table, $phase, $id) === 'failure',
+                    "Failed database $phase must refuse the payment request");
+                $order = wc_get_order($id);
+                ensure_tri($order->has_status('pending') && !$order->is_paid() && !invoice($order)
+                    && (int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === 7 && !$wpdb->last_error,
+                    "Failed database $phase must not consume an address or change order status");
+            }
+            ensure_tri((new \Triangles\Merchant\Gateway())->process_payment($id)['result'] === 'success',
+                'Retry after a rejected write');
+            $order = wc_get_order($id);
+            ensure_tri(invoice($order)->address === $fault_addresses[0]
+                && invoice($order)->amount === '13.500000' && $order->has_status('on-hold') && !$order->is_paid()
+                && (int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === 8 && !$wpdb->last_error,
+                'Retry must reserve the one available address exactly once');
+
+            $active['addresses'] .= "\n" . $fault_addresses[1];
+            ensure_tri(update_option('woocommerce_triangles_settings', $active), 'Add one readback fixture address');
+            $id = new_pending_tri_order();
+            ensure_tri(reservation_fault($table, 'readback', $id) === 'failure',
+                'Failed post-insert read must refuse the payment request');
+            $order = wc_get_order($id);
+            $row = invoice($order);
+            ensure_tri($row && $row->address === $fault_addresses[1] && $row->amount === '13.500000'
+                && $order->has_status('pending') && !$order->is_paid()
+                && (int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === 9 && !$wpdb->last_error,
+                'Committed address must remain reserved when its readback fails');
+            $active['rate'] = '7';
+            ensure_tri(update_option('woocommerce_triangles_settings', $active), 'Change rate before retry');
+            ensure_tri((new \Triangles\Merchant\Gateway())->process_payment($id)['result'] === 'success',
+                'Retry must recover the committed reservation even with no unused address');
+            $order = wc_get_order($id);
+            ensure_tri((array)invoice($order) === (array)$row && $order->has_status('on-hold') && !$order->is_paid()
+                && (int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === 9 && !$wpdb->last_error,
+                'Retry must preserve the stored quote despite a changed rate');
+            echo "Database lookup, insert and post-insert read failures recovered without extra reservations or payment.\n";
+        } finally {
+            ensure_tri(update_option('woocommerce_triangles_settings', $settings), 'Restore disposable settings');
+        }
         break;
 
     default:

@@ -35,7 +35,7 @@ The order and quote model follows the MAZA SDK and MazaPay design. The PHP imple
 
 The SDK workflow runs `php/tests/checkout-ci.sh` with a fresh MariaDB service, a temporary loopback WordPress site and Chrome. It blocks external WordPress HTTP and mail during checkout. The script requires GitHub Actions and the service port. For a manual run, follow the steps below.
 
-Use a new local database for each run. The test changes WooCommerce settings, installs public fixture addresses, creates a product and submits nine test orders. Never run it in a production site or a copy with customer data. Keep the tests outside the web root. Disable outbound mail and external requests. Do not pay the invoices.
+Use a new local database for each run. The test changes WooCommerce settings, installs public fixture addresses, creates a product and submits twelve test orders. Never run it in a production site or a copy with customer data. Keep the tests outside the web root. Disable outbound mail and external requests. Do not pay the invoices.
 
 1. Use a fresh English WordPress site with WooCommerce, the default Checkout block, guest checkout, working pretty permalinks, default tax settings and only the TRI gateway enabled. Activate the plugin before testing. Set WordPress and Site Address to `http://127.0.0.1:8119`. In the disposable wp-config.php define `WP_ENVIRONMENT_TYPE` as `'local'`, `TRI_DISPOSABLE_STORE` and `WP_HTTP_BLOCK_EXTERNAL` as boolean true. Use the same PHP configuration for HTTP and CLI.
 2. Serve only the local WordPress directory on loopback, for example with `php -S 127.0.0.1:8119 -t /path/to/wordpress`. Make sure the server can process REST requests. The test only visits the local origin.
@@ -47,6 +47,8 @@ TRI_TEST_WP=/path/to/wordpress TRI_TEST_CHROMIUM=/path/to/chromium node tests/ch
 ```
 
 The browser must receive a single wallet link for 13.500000 TRI. Eight PHP workers then wait for a common start signal and contend for the five unused addresses. The test checks every order through WooCommerce. Six orders including the browser order must have unique invoices and remain on hold. Three must be pending without an invoice. None may be paid.
+
+Next, two PHP processes retry the same new order, with one paused just before the unused-address query while the other consumes the final address. Both must succeed with a single immutable reservation. Three real MariaDB statement failures are then injected by redirecting one lookup, insert or post-insert read to an absent fixture table. Failed requests must not mark orders paid or create extra reservations. If an insert committed before its read failed, retry must recover the original quote even after the configured rate changes. The fixture does not stop or restart the database service.
 
 Tested with PHP 8.4, WordPress 7.2, WooCommerce 11.3.2, Chromium 158 and MariaDB 11.8.9. Discard the site and database after the run.
 
