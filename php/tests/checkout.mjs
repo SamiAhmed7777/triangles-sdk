@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 
 const php = process.env.TRI_TEST_PHP || 'php';
 const script = fileURLToPath(new URL('./checkout-fixture.php', import.meta.url));
-const run = (...args) => execFileSync(php, [script, ...args], {encoding: 'utf8'});
+const run = (...args) => execFileSync(php, [script, ...args], {encoding: 'utf8', timeout: 60000});
 const root = 'http://127.0.0.1:8119/';
 const [product, checkout, address] = JSON.parse(run('prepare'));
 const browser = await chromium.launch({executablePath: process.env.TRI_TEST_CHROMIUM});
@@ -63,3 +63,33 @@ try {
 } finally {
     for (const child of children) if (child.exitCode === null) child.kill();
 }
+
+// Reproduce the precise race where the second request commits the last
+// address for the same order while the first request is between its initial
+// lookup and unused-pool SELECT. Both must return the existing reservation.
+const retryId = String(JSON.parse(run('prepare-retry')));
+const paused = spawn(php, [script, 'paused-worker', retryId], {
+    stdio: ['pipe', 'pipe', 'inherit'], timeout: 60000
+});
+try {
+    let output = '';
+    const stopped = new Promise(resolve => paused.once('close', (code, signal) => resolve([code, signal])));
+    await new Promise((resolve, reject) => {
+        paused.stdout.on('data', chunk => {
+            output += chunk;
+            if (output.split('\n').includes('paused')) resolve();
+        });
+        paused.once('error', reject);
+        paused.once('close', code => reject(new Error(`Worker exited before the unused-pool query (${code})`)));
+    });
+    assert.equal(run('pay', retryId).trim(), 'success');
+    paused.stdin.end('resume\n');
+    const [code, signal] = await stopped;
+    assert.equal(code, 0, `Paused worker exited: ${signal}`);
+    assert.equal(output.trim().split('\n').at(-1), 'success');
+    console.log(run('verify-retry', retryId).trim());
+} finally {
+    if (paused.exitCode === null) paused.kill();
+}
+
+console.log(run('database-faults').trim());

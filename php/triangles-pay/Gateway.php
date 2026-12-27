@@ -93,9 +93,20 @@ final class Gateway extends \WC_Payment_Gateway {
         echo '<p>' . esc_html($this->get_option('rate') . ' TRI per ' . $this->get_option('currency')) . '</p>';
     }
 
-    private function reserve($order) {
+    private function read_reservation($order) {
         global $wpdb;
         $row = invoice($order);
+        if ($wpdb->last_error) {
+            // Unknown is not absent. Do not allocate after a failed read,
+            // especially if a previous insert may already have committed.
+            throw new \RuntimeException('Invoice table unavailable.');
+        }
+        return $row;
+    }
+
+    private function reserve($order) {
+        global $wpdb;
+        $row = $this->read_reservation($order);
         if ($row) {
             return $row;
         }
@@ -115,12 +126,15 @@ final class Gateway extends \WC_Payment_Gateway {
             } finally {
                 $wpdb->suppress_errors($prior);
             }
-            $row = invoice($order);
+            $row = $this->read_reservation($order);
             if ($row) {
                 return $row;
             }
         }
-        return null;
+        // Another request for this order may have reserved the last address
+        // between our initial lookup and the unused-pool query. Recover that
+        // immutable reservation even when the pool now appears empty.
+        return $this->read_reservation($order);
     }
 
     public function process_payment($order_id) {
