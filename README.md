@@ -14,7 +14,7 @@ offline receiving-address examples in three languages.
 | Python HDWallet adapter | [python/](python/) | `cd python && python -m unittest -v` after installing its requirements |
 
 The PHP SDK and gateway were moved together to preserve the plugin's local
-dependency and ZIP layout. The Python adapter uses the official HDWallet 3.8.0 TRI integration while
+dependency and ZIP layout. The Python adapter uses the official HDWallet 3.9.1 TRI integration while
 retaining the TRI7 wallet's current and explicit legacy public derivation
 fixtures and the offline account-xpub helper.
 

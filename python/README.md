@@ -1,10 +1,13 @@
 # TRI receiving addresses in Python
 
 This optional adapter uses the official mainnet Triangles definition in
-[python-hdwallet v3.8.0](https://github.com/hdwallet-io/python-hdwallet/tree/v3.8.0),
+[python-hdwallet v3.9.1](https://github.com/hdwallet-io/python-hdwallet/tree/v3.9.1),
 pinned in `requirements.txt`. The existing `from triangles import Triangles`
 and `from triangles import Mainnet` imports still work: they re-export the
-upstream classes directly. The SDK does not mutate the registry, contact a
+upstream classes directly. The 3.9.1 pin also includes upstream BIP32 path
+validation that rejects malformed paths and indices outside the non-hardened
+index range instead of silently reinterpreting them. The SDK's own argument
+validation still applies. The SDK does not mutate the registry, contact a
 node, check balances, verify payments or sign transactions.
 
 From this directory in a fresh virtual environment, run the offline checks
