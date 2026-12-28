@@ -69,6 +69,19 @@ class TrianglesTests(unittest.TestCase):
                 self.assertEqual(wallet.path(), f"m/44'/{coin}'/0'/0/{index}")
                 self.assertEqual(wallet.address(), expected)
 
+    def test_upstream_derivation_path_bounds_and_grammar(self):
+        # HDWallet 3.8.0 accepted these malformed/out-of-range paths. Test
+        # upstream's parser directly as callers can use the re-exported
+        # network definition with the upstream API, not only the SDK helper.
+        from hdwallet.exceptions import DerivationError
+
+        for path in ("m/0/2147483648", "m/0/4294967296", "m////0", "m/m/0"):
+            with self.subTest(path=path), self.assertRaises(DerivationError):
+                CustomDerivation(path=path)
+        for path in ("m/0/2147483647", "m/44'/2222'/0'/0/0", "m/44'/2223'/0'/0/0"):
+            with self.subTest(path=path):
+                self.assertEqual(CustomDerivation(path=path).path(), path)
+
     def test_default_is_current(self):
         wallet = HDWallet(cryptocurrency=Triangles)
         wallet.from_mnemonic(mnemonic=BIP39Mnemonic(mnemonic=MN12))
