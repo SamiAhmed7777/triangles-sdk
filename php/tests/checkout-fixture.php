@@ -331,6 +331,81 @@ switch ($argv[1]) {
         }
         break;
 
+
+    case 'prepare-order-edit':
+        // Only after the prior nine reservations in the disposable store.
+        $step = (int)$argv[2];
+        ensure_tri(in_array($step, [0, 1, 2], true)
+            && (int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === 9 + $step
+            && !$wpdb->last_error, 'Unexpected order-edit fixture state');
+        $extra = ['TH6JDJzrBK44kZgVB5wTDk3WhkB5Q8KdDJ',
+                  'TSxn4FL88XjxWYMfVTDpKVpGoT8qGVgG2M', 'TE9ySHnuBE3z2sPAm3g7iGGkooLD6L7qiw'];
+        $settings = get_option('woocommerce_triangles_settings');
+        $settings['addresses'] = $extra[$step];
+        $settings['rate'] = '3';
+        ensure_tri(update_option('woocommerce_triangles_settings', $settings), 'Set one unused public fixture address');
+        echo json_encode(new_pending_tri_order());
+        break;
+
+    case 'paused-readback':
+        // The real INSERT commits before the first readback. Pause the
+        // checkout process while another worker edits that synthetic order.
+        $gateway = WC()->payment_gateways()->payment_gateways()['triangles'];
+        $insert_seen = false;
+        $paused = false;
+        $pause = static function (string $sql) use ($table, &$insert_seen, &$paused): string {
+            if (!$paused && $insert_seen && str_starts_with($sql, "SELECT * FROM $table WHERE order_id = ")) {
+                $paused = true;
+                echo "paused\n";
+                fflush(STDOUT);
+                ensure_tri(fgets(STDIN) === "resume\n", 'Paused checkout cancelled');
+            }
+            $insert_seen = $insert_seen || str_starts_with($sql, "INSERT INTO `$table` ");
+            return $sql;
+        };
+        add_filter('query', $pause);
+        try {
+            $result = $gateway->process_payment((int)$argv[2])['result'];
+            ensure_tri($paused, 'Checkout did not reach committed reservation readback');
+            echo $result;
+        } finally {
+            remove_filter('query', $pause);
+        }
+        break;
+
+    case 'edit-order':
+        $order = wc_get_order((int)$argv[2]);
+        $row = invoice($order);
+        ensure_tri($order->has_status('pending') && !$order->is_paid() && $row
+            && $row->amount === '13.500000' && !$wpdb->last_error, 'Expected committed pending reservation');
+        switch ($argv[3]) {
+            case 'cancel': ensure_tri($order->update_status('cancelled'), 'Cancel fixture order'); break;
+            case 'total': $order->set_total('5.50'); $order->save(); break;
+            case 'method': $order->set_payment_method('bacs'); $order->save(); break;
+            default: throw new RuntimeException('Unknown fixture edit');
+        }
+        echo json_encode($row);
+        break;
+
+    case 'verify-order-edit':
+        $order = wc_get_order((int)$argv[2]);
+        $row = invoice($order);
+        $old = json_decode($argv[4], true, 512, JSON_THROW_ON_ERROR);
+        ensure_tri((array)$row === $old && !$order->is_paid() && !$wpdb->last_error
+            && (int)$wpdb->get_var("SELECT COUNT(*) FROM $table") === (int)$argv[5],
+            'Edited order must retain one immutable unpaid reservation');
+        ensure_tri($order->has_status($argv[3] === 'cancel' ? 'cancelled' : 'pending')
+            && $order->get_total('edit') === ($argv[3] === 'total' ? '5.50' : '4.50')
+            && $order->get_payment_method() === ($argv[3] === 'method' ? 'bacs' : 'triangles'),
+            'Checkout must not overwrite the concurrent order edit');
+        ob_start();
+        \Triangles\Merchant\instructions($order);
+        $text = ob_get_clean();
+        ensure_tri(!str_contains($text, 'Triangles:') && !str_contains($text, $row->address),
+            'No payable instructions for the edited order');
+        echo "Concurrent " . $argv[3] . " edit preserved; frozen reservation remains unpaid.\n";
+        break;
+
     default:
         throw new RuntimeException('Unknown fixture command');
 }

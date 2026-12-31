@@ -93,3 +93,32 @@ try {
 }
 
 console.log(run('database-faults').trim());
+
+// Exercise genuine cross-process order edits in the reservation/readback
+// interval. The old invoice remains reserved, never repriced or recycled.
+for (const [step, edit] of ['cancel', 'total', 'method'].entries()) {
+    const id = String(JSON.parse(run('prepare-order-edit', String(step))));
+    const worker = spawn(php, [script, 'paused-readback', id], {
+        stdio: ['pipe', 'pipe', 'inherit'], timeout: 60000
+    });
+    try {
+        let output = '';
+        const stopped = new Promise(resolve => worker.once('close', (code, signal) => resolve([code, signal])));
+        await new Promise((resolve, reject) => {
+            worker.stdout.on('data', chunk => {
+                output += chunk;
+                if (output.split('\n').includes('paused')) resolve();
+            });
+            worker.once('error', reject);
+            worker.once('close', code => reject(new Error(`Worker exited before readback (${code})`)));
+        });
+        const frozen = run('edit-order', id, edit);
+        worker.stdin.end('resume\n');
+        assert.equal((await stopped)[0], 0);
+        const state = run('verify-order-edit', id, edit, frozen, String(10 + step));
+        assert.equal(output.trim().split('\n').at(-1), 'failure');
+        console.log(state.trim());
+    } finally {
+        if (worker.exitCode === null) worker.kill();
+    }
+}

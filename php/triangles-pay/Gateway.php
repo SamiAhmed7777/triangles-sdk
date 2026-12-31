@@ -137,13 +137,39 @@ final class Gateway extends \WC_Payment_Gateway {
         return $this->read_reservation($order);
     }
 
+    private function eligible($order): bool {
+        return $order && $this->enabled === 'yes' && $order->get_payment_method() === $this->id
+            && $order->has_status(['pending', 'failed', 'on-hold'])
+            && $order->get_currency() === $this->get_option('currency');
+    }
+
+    private function fresh_order($order): \WC_Order {
+        $id = $order->get_id();
+        // Bypass the WooCommerce object factory's request-local order cache.
+        // Legacy posts and HPOS data stores also cache their raw order data.
+        // Invalidate only this order, never the site's whole object cache.
+        wp_cache_delete($id, 'posts');
+        wp_cache_delete($id, 'post_meta');
+        $store = $order->get_data_store();
+        if (method_exists($store, 'has_callable') && $store->has_callable('clear_cached_data')) {
+            $store->clear_cached_data([$id]);
+        }
+        return new \WC_Order($id);
+    }
+
     public function process_payment($order_id) {
         $order = wc_get_order($order_id);
         try {
-            if (!$order || $this->enabled !== 'yes' || $order->get_payment_method() !== $this->id
-                || !$order->has_status(['pending', 'failed', 'on-hold'])
-                || $order->get_currency() !== $this->get_option('currency')
-                || !matches_order($this->reserve($order), $order)) {
+            if (!$this->eligible($order)) {
+                throw new \RuntimeException('Cannot invoice order.');
+            }
+            $row = $this->reserve($order);
+            // An operator may cancel/edit an order while the reservation
+            // query waits. Never intentionally overwrite such an observed
+            // edit or reprice/recycle the committed invoice. This is a fresh
+            // recheck, not a transaction lock on all WooCommerce writers.
+            $order = $this->fresh_order($order);
+            if (!$this->eligible($order) || !matches_order($row, $order)) {
                 throw new \RuntimeException('Cannot invoice order.');
             }
             if (!$order->has_status('on-hold') && !$order->update_status('on-hold', 'Awaiting manual TRI verification.')) {
