@@ -35,21 +35,42 @@ site rewrite structure '/%postname%/'
 unzip -q "$root/wc.zip" -d "$TRI_TEST_WP/wp-content/plugins"
 cp -R php/triangles-pay "$TRI_TEST_WP/wp-content/plugins/"
 site plugin activate woocommerce
-# Use WordPress activation directly so the CLI does not run admin redirects.
-site option update woocommerce_coming_soon no
-site eval '
-    require_once ABSPATH . "wp-admin/includes/plugin.php";
-    WC_Install::create_pages();
-    $plugin = "triangles-pay/triangles-pay.php";
-    $result = activate_plugin($plugin);
-    if (is_wp_error($result)) { WP_CLI::error($result->get_error_message()); }
-    if (!is_plugin_active($plugin)) { WP_CLI::error("Inactive TRI plugin"); }
-    WP_CLI::success("Activated TRI gateway");
-'
-site eval 'if (!class_exists("WooCommerce") || !function_exists("Triangles\\Merchant\\invoice")) { WP_CLI::error("Gateway missing"); }'
+activate_gateway() {
+    # Use WordPress activation directly so the CLI does not run admin redirects.
+    site option update woocommerce_coming_soon no
+    site eval '
+        require_once ABSPATH . "wp-admin/includes/plugin.php";
+        WC_Install::create_pages();
+        $plugin = "triangles-pay/triangles-pay.php";
+        $result = activate_plugin($plugin);
+        if (is_wp_error($result)) { WP_CLI::error($result->get_error_message()); }
+        if (!is_plugin_active($plugin)) { WP_CLI::error("Inactive TRI plugin"); }
+        WP_CLI::success("Activated TRI gateway");
+    '
+    site eval 'if (!class_exists("WooCommerce") || !function_exists("Triangles\\Merchant\\invoice")) { WP_CLI::error("Gateway missing"); }'
+}
+activate_gateway
 site plugin list --fields=name,version,status --skip-update-check
 php -S 127.0.0.1:8119 -t "$TRI_TEST_WP" >"$root/server.log" 2>&1 &
 server=$!
 curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8119/ -o /dev/null
 kill -0 "$server"
 node php/tests/checkout.mjs
+
+# Stop the browser fixture before switching this disposable site's table prefix.
+kill "$server"
+wait "$server" || true
+server=
+for storage in legacy hpos; do
+    site config set table_prefix "tri_${storage}_" --type=variable
+    site core install --url=http://127.0.0.1:8119 --title=Crash --admin_user=fixture \
+        --admin_email=fixture@example.invalid --admin_password="$(openssl rand -hex 24)" --skip-email
+    site option update home http://127.0.0.1:8119
+    site option update siteurl http://127.0.0.1:8119
+    site plugin activate woocommerce
+    site option update woocommerce_custom_orders_table_data_sync_enabled no
+    site option update woocommerce_custom_orders_table_enabled "$([[ $storage == hpos ]] && echo yes || echo no)"
+    site option update woocommerce_hpos_datastore_caching_enabled yes
+    activate_gateway
+    node php/tests/checkout-crash.mjs "$storage"
+done

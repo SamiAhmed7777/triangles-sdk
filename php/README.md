@@ -53,3 +53,20 @@ Next, two PHP processes retry the same new order, with one paused just before th
 Tested with PHP 8.4, WordPress 7.2, WooCommerce 11.3.2, Chromium 158 and MariaDB 11.8.9. Discard the site and database after the run.
 
 For FOSSBilling, use the [manual-payment template generator](fossbilling/README.md). It is separate from the WooCommerce plugin and does not automatically verify payments.
+
+### Checkout worker crash recovery
+
+After the browser suite, `tests/checkout-ci.sh` stops the local web server and
+creates fresh WordPress tables for legacy order storage and cached HPOS.
+For each backend, `tests/checkout-crash.mjs` kills a disposable PHP worker
+before address selection, after the invoice insert commits with a spare
+address, and after the insert consumes the last address. Each case checks
+the persisted state from another process, retries the same order twice and
+requires one unchanged, unpaid invoice. The last-address case tests direct
+gateway retries while new checkouts are unavailable.
+
+To run just these cases, use a separate fresh disposable store per backend
+with the local settings above, no invoices, the plugin active and the desired
+storage mode already enabled. Set TRI_TEST_WP to that store's root, then
+run `node php/tests/checkout-crash.mjs legacy` or
+`node php/tests/checkout-crash.mjs hpos` from the repository root.

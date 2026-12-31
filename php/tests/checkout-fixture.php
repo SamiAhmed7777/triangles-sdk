@@ -82,6 +82,38 @@ function reservation_fault(string $table, string $phase, int $id): string {
 }
 
 switch ($argv[1]) {
+    case 'prepare-crash':
+        $hpos = $argv[2] === 'hpos';
+        $step = (int)$argv[3];
+        ensure_tri(in_array($argv[2], ['legacy', 'hpos'], true)
+            && \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled() === $hpos
+            && (!$hpos || \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_datastore_cache_enabled())
+            && in_array($step, [0, 1, 2], true)
+            && (string)$wpdb->get_var("SELECT COUNT(*) FROM $table") === (string)$step
+            && !$wpdb->last_error, 'Unexpected crash fixture storage or invoice count');
+        // Keep a spare except when testing a crash that exhausts the pool.
+        $pool = array_slice($addresses, 2 * $step, $step === 2 ? 1 : 2);
+        update_option('woocommerce_currency', 'USD');
+        update_option('woocommerce_triangles_settings', [
+            'enabled'=>'yes', 'currency'=>'USD', 'rate'=>'3', 'addresses'=>implode("\n", $pool),
+        ]);
+        echo json_encode([new_pending_tri_order(), $pool[0]]);
+        break;
+
+    case 'crash-state':
+        $order = wc_get_order((int)$argv[2]);
+        ensure_tri($order && !$order->is_paid() && !$order->get_date_paid()
+            && !$order->get_transaction_id(), 'Crash recovery must never record payment');
+        $row = invoice($order);
+        ensure_tri(!$wpdb->last_error && (!$row || \Triangles\Merchant\matches_order($row, $order)),
+            'Unexpected invoice after crash or retry');
+        $count = $wpdb->get_var("SELECT COUNT(*) FROM $table");
+        ensure_tri(!$wpdb->last_error && $count !== null, 'Cannot count invoices');
+        $gateway = WC()->payment_gateways()->payment_gateways()['triangles'];
+        echo json_encode(['status'=>$order->get_status(), 'row'=>$row, 'count'=>(int)$count,
+            'available'=>$gateway->is_available()], JSON_THROW_ON_ERROR);
+        break;
+
     case 'prepare':
         ensure_tri((string)$wpdb->get_var("SELECT COUNT(*) FROM $table") === '0'
             && !$wpdb->last_error && !wc_get_orders(['limit'=>1]), 'Expected a fresh test database');
